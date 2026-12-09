@@ -6,8 +6,13 @@ tailnet can reach it and the app needs no password of its own.
 
 API (JSON):
   GET  /api/health                      store counts and the last sync/export runs
-  GET  /api/strength/sessions?since=D   sessions with their sets, newest first
+  GET  /api/strength/sessions?since=D&source=log&limit=N   sessions with their sets, newest first
   PUT  /api/strength/sessions/{id}      upload a session from the phone (newer edit wins)
+  GET  /api/strength/baseline           last imported (Fitbod) top set per exercise
+  GET  /api/strength/history?source=S   best set per session per exercise, for progress charts
+  GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
+  GET  /api/settings/{key}              gym | templates | bands | ftp
+  PUT  /api/settings/{key}
   GET  /api/peloton/workouts?since=D    Peloton workout summaries
   POST /api/sync/peloton                run a Peloton sync now
   POST /api/export                      export to the data repo now
@@ -27,13 +32,18 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from . import config, db, export, sync_peloton
+from . import config, db, export, metrics, sync_peloton
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".js")
 
 ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PAIN_SITES = {"neck", "upper_back", "low_back", "other"} | {
     f"{part}_{side}" for part in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle") for side in ("left", "right")}
 MAX_BODY = 1_000_000
+SETTING_KEYS = {"gym", "templates", "bands", "ftp"}
+SOURCE_RE = re.compile(r"^[a-z]{1,20}$")
 
 
 class BadRequest(Exception):
@@ -71,6 +81,9 @@ def save_session(conn, sid, doc):
         raise BadRequest("date must be YYYY-MM-DD")
     updated = doc.get("updatedAt") or db.now_iso()
     _ts(updated)
+    source = doc.get("source") or "log"
+    if not isinstance(source, str) or not SOURCE_RE.match(source):
+        raise BadRequest("bad source")
     sets = doc.get("sets") or []
     if not isinstance(sets, list) or len(sets) > 500:
         raise BadRequest("sets must be a list")
@@ -82,6 +95,9 @@ def save_session(conn, sid, doc):
         site = pain.get("site") if isinstance(pain, dict) else None
         if site is not None and site not in PAIN_SITES:
             raise BadRequest(f"unknown pain site {site!r}")
+        band = s.get("band")
+        if band is not None and (not isinstance(band, str) or len(band) > 40):
+            raise BadRequest("band must be a short string")
         planned = s.get("planned")
         if planned is not None and (not isinstance(planned, str) or not ID_RE.match(planned)):
             raise BadRequest("bad planned exercise key")
@@ -89,7 +105,7 @@ def save_session(conn, sid, doc):
             sid, s["ex"], planned, _num(s.get("n"), 1, 100, True) or 1,
             _num(s.get("w"), 0, 2000), _num(s.get("reps"), 0, 1000, True), _num(s.get("sec"), 0, 36000, True),
             _num(s.get("rir"), 0, 10), site, _num(pain.get("score") if isinstance(pain, dict) else None, 0, 5, True),
-            1 if s.get("warmup") else 0, s.get("t") if isinstance(s.get("t"), str) else None,
+            1 if s.get("warmup") else 0, s.get("t") if isinstance(s.get("t"), str) else None, band or None,
         ))
     with db.write_lock:
         cur = conn.execute("SELECT updated_at FROM strength_sessions WHERE id = ?", (sid,)).fetchone()
@@ -97,35 +113,99 @@ def save_session(conn, sid, doc):
             return "stale", cur["updated_at"]
         conn.execute(
             "INSERT OR REPLACE INTO strength_sessions "
-            "(id, date, template, started_at, finished_at, updated_at, warmup, swaps, note, source) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, date, template, started_at, finished_at, updated_at, warmup, swaps, note, app_state, source) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (sid, date, doc.get("session") or doc.get("template"), doc.get("startedAt"), doc.get("finishedAt"),
              updated, json.dumps(doc.get("warm") or []), json.dumps(doc.get("swaps") or {}),
-             (doc.get("note") or "")[:4000], doc.get("source") or "log"),
+             (doc.get("note") or "")[:4000], json.dumps({"extraSets": doc.get("extraSets") or {}}), source),
         )
         conn.execute("DELETE FROM strength_sets WHERE session_id = ?", (sid,))
         conn.executemany(
             "INSERT OR REPLACE INTO strength_sets (session_id, exercise, planned_exercise, set_no, weight_lb, reps, "
-            "seconds, rir, pain_site, pain_score, is_warmup, logged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "seconds, rir, pain_site, pain_score, is_warmup, logged_at, assist) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rows,
         )
         conn.commit()
     return "saved", updated
 
 
-def list_sessions(conn, since=None):
-    q = "SELECT * FROM strength_sessions" + (" WHERE date >= ?" if since else "") + " ORDER BY date DESC, id DESC"
+def list_sessions(conn, since=None, source=None, limit=None):
+    where, args = [], []
+    if since:
+        where.append("date >= ?"); args.append(since)
+    if source:
+        where.append("source = ?"); args.append(source)
+    q = "SELECT * FROM strength_sessions" + (" WHERE " + " AND ".join(where) if where else "") + \
+        " ORDER BY date DESC, id DESC" + (" LIMIT ?" if limit else "")
+    if limit:
+        args.append(int(limit))
     out = []
-    for s in conn.execute(q, (since,) if since else ()).fetchall():
+    for s in conn.execute(q, args).fetchall():
         d = dict(s)
         d["warmup"] = json.loads(d["warmup"] or "[]")
         d["swaps"] = json.loads(d["swaps"] or "{}")
+        d["app_state"] = json.loads(d["app_state"] or "{}")
         d["sets"] = [dict(x) for x in conn.execute(
             "SELECT exercise, planned_exercise, set_no, weight_lb, reps, seconds, rir, pain_site, pain_score, "
-            "is_warmup, logged_at FROM strength_sets WHERE session_id = ? ORDER BY logged_at, exercise, set_no",
+            "assist, is_warmup, logged_at FROM strength_sets WHERE session_id = ? ORDER BY logged_at, exercise, set_no",
             (s["id"],))]
         out.append(d)
     return out
+
+
+def e1rm(w, r):
+    """Epley estimate. The same formula everywhere so numbers compare across sources."""
+    return w * (1 + r / 30.0)
+
+
+def baseline(conn, source="fitbod"):
+    """Top set of the most recent imported session for each exercise."""
+    out = {}
+    rows = conn.execute(
+        "SELECT x.exercise, s.date, x.weight_lb, x.reps, x.seconds FROM strength_sets x "
+        "JOIN strength_sessions s ON s.id = x.session_id WHERE s.source = ? AND x.is_warmup = 0 "
+        "ORDER BY s.date DESC, x.weight_lb DESC, x.reps DESC", (source,)).fetchall()
+    for r in rows:
+        if r["exercise"] not in out:
+            out[r["exercise"]] = {"w": r["weight_lb"], "reps": r["reps"], "sec": r["seconds"], "date": r["date"]}
+    return out
+
+
+def history(conn, source=None):
+    """Best set (by estimated 1RM) of each session, per exercise, oldest first."""
+    q = ("SELECT x.exercise, s.date, s.id, x.weight_lb, x.reps FROM strength_sets x "
+         "JOIN strength_sessions s ON s.id = x.session_id "
+         "WHERE x.is_warmup = 0 AND x.weight_lb > 0 AND x.reps > 0" + (" AND s.source = ?" if source else "") +
+         " ORDER BY s.date, s.id")
+    best = {}
+    for r in conn.execute(q, (source,) if source else ()).fetchall():
+        k = (r["exercise"], r["id"])
+        if k not in best or e1rm(r["weight_lb"], r["reps"]) > e1rm(best[k]["w"], best[k]["r"]):
+            best[k] = {"d": r["date"], "w": r["weight_lb"], "r": r["reps"]}
+    out = {}
+    for (ex, _), p in best.items():
+        out.setdefault(ex, []).append(p)
+    for pts in out.values():
+        pts.sort(key=lambda p: p["d"])
+    return out
+
+
+def get_setting(conn, key):
+    row = conn.execute("SELECT value, updated_at FROM settings WHERE key = ?", (key,)).fetchone()
+    return {"exists": bool(row), "value": json.loads(row["value"]) if row else None,
+            "updated_at": row["updated_at"] if row else None}
+
+
+def put_setting(conn, key, value):
+    if key not in SETTING_KEYS:
+        raise BadRequest("unknown setting")
+    body = json.dumps(value, sort_keys=True)
+    if len(body) > 200_000:
+        raise BadRequest("setting too large")
+    with db.write_lock:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                     (key, body, db.now_iso()))
+        conn.commit()
 
 
 def health(conn):
@@ -259,7 +339,31 @@ def make_handler(db_path, jobs):
                 if method == "GET" and url.path == "/api/health":
                     return self._json(200, health(conn))
                 if method == "GET" and url.path == "/api/strength/sessions":
-                    return self._json(200, list_sessions(conn, since))
+                    src = q.get("source")
+                    if src and not SOURCE_RE.match(src):
+                        raise BadRequest("bad source")
+                    lim = q.get("limit")
+                    if lim and not lim.isdigit():
+                        raise BadRequest("bad limit")
+                    return self._json(200, list_sessions(conn, since, src, int(lim) if lim else None))
+                if method == "GET" and url.path == "/api/metrics/weekly":
+                    return self._json(200, metrics.weekly(conn, datetime.now(ZoneInfo(config.TZ)).date().isoformat()))
+                if method == "GET" and url.path == "/api/strength/baseline":
+                    return self._json(200, baseline(conn))
+                if method == "GET" and url.path == "/api/strength/history":
+                    src = q.get("source")
+                    if src and not SOURCE_RE.match(src):
+                        raise BadRequest("bad source")
+                    return self._json(200, history(conn, src))
+                m = re.match(r"^/api/settings/([a-z]+)$", url.path)
+                if m and method == "GET":
+                    if m.group(1) not in SETTING_KEYS:
+                        raise BadRequest("unknown setting")
+                    return self._json(200, get_setting(conn, m.group(1)))
+                if m and method == "PUT":
+                    put_setting(conn, m.group(1), self._body())
+                    jobs.mark_dirty()
+                    return self._json(200, {"status": "saved"})
                 m = re.match(r"^/api/strength/sessions/([^/]+)$", url.path)
                 if m and method == "PUT":
                     status, stored = save_session(conn, m.group(1), self._body())

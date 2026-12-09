@@ -24,7 +24,23 @@ def connect(path, init=True) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     if init:
         conn.executescript(SCHEMA.read_text())
+        migrate(conn)
     return conn
+
+
+# Columns added after a table first shipped; CREATE TABLE IF NOT EXISTS won't add them.
+ADDED_COLUMNS = [
+    ("strength_sessions", "app_state", "TEXT"),
+    ("strength_sets", "assist", "TEXT"),
+]
+
+
+def migrate(conn) -> None:
+    for table, col, typ in ADDED_COLUMNS:
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    conn.commit()
 
 
 def snapshot(conn, dest) -> None:

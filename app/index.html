@@ -2,58 +2,871 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Training log · status</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Training log</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym log">
+<meta name="theme-color" content="#121517">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-  :root { color-scheme: light dark; --muted: #8a8a8a; --line: rgba(128,128,128,.25); --bad: #c0392b; --good: #2e8b57; }
-  body { font: 16px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 640px; padding: 16px; }
-  h1 { font-size: 22px; margin: 4px 0 2px; }
-  .sub { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
-  section { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
-  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  td, th { text-align: left; padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; }
-  td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .ok { color: var(--good); } .bad { color: var(--bad); }
-  button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; min-height: 44px; }
+/* VOICE: a tool used mid-set with sweaty hands; calm, large, no decoration.
+   IDEA: a gym whiteboard card per lift, the set rows as chalk lines you tick off.
+   PICTURE: the working session itself, first card at the top, rest timer pinned below.
+   COLOUR and TYPE: deep charcoal ground, bumper-plate red for action, green for done; Barlow Condensed for names and numbers, Source Sans for text.
+   LAYOUT: one column, 44-56px targets, sticky header with session tabs, sticky bottom bar with timer and save state. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0ed,#121517);--card:light-dark(#fff,#1b2024);--ink:light-dark(#1c2023,#e8ebec);--muted:light-dark(#5b646a,#98a2a8);--line:light-dark(#d4d9d5,#2b3338);--red:light-dark(#c4362c,#e3594d);--green:light-dark(#2c8550,#4fb47a);--greenbg:light-dark(#e0f0e6,#16301f);--field:light-dark(#f3f5f3,#232a2f);--chip:light-dark(#e7eaeb,#262d32)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;background:var(--chip);min-height:48px;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.num,.big{font-family:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
-<h1>Training log</h1>
-<div class="sub">Stage 1 status page. The phone logger replaces this page in stage 2.</div>
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;margin:0;letter-spacing:.02em}
+.date{color:var(--muted);font-size:14px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:8px;margin-top:10px}
+.tabs button{font:700 20px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase}
+.tabs button[aria-pressed=true]{background:var(--red);color:#fff}
+.tabs .hist{padding:0 14px;font:600 15px "Source Sans 3",sans-serif;text-transform:none}
+main{padding:12px max(14px,env(safe-area-inset-right,0px)) 120px max(14px,env(safe-area-inset-left,0px));display:grid;gap:14px;max-width:640px;margin:0 auto}
+.banner{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px;color:var(--muted)}
+.banner b{color:var(--ink)}
+</style>
+<header>
+  <div class="top"><h1>Gym log</h1><span class="date" id="today"></span></div>
+  <div class="tabs" role="group" aria-label="Session">
+    <button type="button" data-s="A" aria-pressed="false">A</button>
+    <button type="button" data-s="B" aria-pressed="false">B</button>
+    <button type="button" data-s="Full" aria-pressed="false">Full</button>
+    <button type="button" class="hist" id="histBtn" aria-pressed="false">More</button>
+  </div>
+</header>
 
-<section><h2>Store</h2><table id="counts"></table></section>
-<section><h2>Last runs</h2><table id="runs"></table>
-  <p><button id="sync" type="button">Sync Peloton now</button> <span id="syncmsg" class="sub"></span></p></section>
-<section><h2>Recent Peloton workouts</h2><table id="rides"></table></section>
+<style>
+.block{display:grid;gap:10px}
+.blabel{display:flex;justify-content:space-between;align-items:baseline;font:700 15px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 2px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px}
+.card.next{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.card.done{border-color:var(--green)}
+.ex{font:700 22px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.meta{font-size:14px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:600}
+.chead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.swapbtn{min-height:44px;padding:0 14px;font-size:15px;font-weight:600;background:transparent;border:1px solid var(--line);flex:none}
+.cbtns{display:flex;gap:6px;flex:none}
+.cue{background:var(--field);border-radius:12px;padding:10px 12px;font-size:15px}
+.cue a{color:var(--red);font-weight:700;white-space:nowrap}
+.gear{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:10px}
+.gear h2{margin:0;font:700 20px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase}
+.prow{display:grid;grid-template-columns:1fr 160px;gap:8px;align-items:center}
+.prow .step{grid-template-columns:44px 1fr 44px}
+.prow .step input{min-height:44px;font-size:22px}
+.prow .step button{min-height:44px}
+.loads{font-size:14px;color:var(--muted)}
+.pchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+.pchips button{flex:none;min-height:40px;padding:0 12px;font-size:14px;font-weight:600;scroll-snap-align:start}
+.pchips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chart{color:var(--ink)}
+.swaps{display:grid;gap:6px}
+.swaps button{display:grid;text-align:left;padding:8px 14px;gap:2px}
+.swaps b{font:700 19px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.swaps span{font-size:14px;color:var(--muted)}
+.try{justify-self:start;min-height:40px;padding:0 14px;background:var(--greenbg);color:var(--green);font-weight:700}
+.set{border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:8px}
+.set .line{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:center}
+.set .lab{font:700 20px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;color:var(--muted);text-align:center}
+.step{display:grid;grid-template-columns:48px 1fr 48px;gap:4px;align-items:center}
+.step button{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;min-height:52px;padding:0}
+.step input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--field);text-align:center;font:700 26px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0}
+.step .u{display:block;text-align:center;font-size:12px;color:var(--muted);grid-column:1/-1;margin-top:-2px}
+.line2{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center}
+.rir{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.rir button{min-height:44px;font:700 18px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0}
+.rir button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rirl{font-size:12px;color:var(--muted);text-align:center;grid-column:1/-1}
+.ok{min-width:88px;min-height:52px;background:var(--red);color:#fff;font:700 22px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0 14px}
+.logged{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;background:var(--greenbg);border-radius:12px;padding:6px 6px 6px 0}
+.logged .val{font:700 22px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;color:var(--green)}
+.logged button{min-height:44px;padding:0 14px;font-size:15px;background:transparent;color:var(--muted)}
+.addset{justify-self:start;min-height:40px;padding:0 14px;font-size:15px;color:var(--muted);background:transparent;border:1px dashed var(--line)}
+details.warm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px}
+details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;cursor:pointer}
+.wl{display:grid;gap:6px;padding:0 0 12px}
+.wl button{display:flex;justify-content:space-between;align-items:center;text-align:left;padding:0 14px;font-size:16px}
+.wl button[aria-pressed=true]{background:var(--greenbg);color:var(--green)}
+.finish{display:grid;gap:10px}
+.finish textarea{width:100%;min-height:72px;border:1px solid var(--line);border-radius:12px;background:var(--field);padding:10px;font-size:16px}
+.finish .go{background:var(--green);color:#fff;font:700 22px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;min-height:56px}
+.summary{background:var(--greenbg);color:var(--green);border-radius:14px;padding:12px 14px;font-weight:600}
+</style>
+<main id="main" aria-live="polite">
+  <div class="banner" id="loading">Loading your log…</div>
+</main>
 
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);padding:10px max(14px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center}
+.timer{font:700 30px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+.timer small{display:block;font:600 13px "Source Sans 3",sans-serif;color:var(--muted)}
+.timer.zero{color:var(--green)}
+.bar button{min-height:48px;padding:0 14px;font-weight:700}
+.save{font-size:13px;color:var(--muted)}
+.save.err{color:var(--red)}
+@keyframes pulse{50%{background:var(--greenbg)}}
+.bar.flash{animation:pulse .6s 3}
+.bar[hidden]{display:none}
+</style>
+<div class="bar" id="bar" hidden>
+  <div><div class="timer" id="timer">—<small id="timerLabel">Rest</small></div><div class="save" id="save"></div></div>
+  <button type="button" id="plus30">+30 s</button>
+  <button type="button" id="skip">Skip</button>
+</div>
+
+<style>
+.hrow{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:6px}
+.hrow .h{display:flex;justify-content:space-between;gap:8px;font:700 20px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.hrow ul{margin:0;padding-left:18px;font-size:15px;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tools button{padding:0 16px;font-weight:600}
+.empty{color:var(--muted)}
+</style>
+
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 12px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--red);color:#fff}
+.pain{display:grid;gap:6px}
+.painbtn{justify-self:start;min-height:36px;padding:0 12px;font-size:14px;background:transparent;border:1px solid var(--line)}
+.painbtn.on{border-color:var(--red);color:var(--red);font-weight:600}
+.meta.flag{color:var(--ink);font-weight:600}
+.tblk{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.trow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.trow input[type=text]{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+.trow button{min-height:44px;padding:0 12px}
+.tname{flex:1 1 100%;font-weight:600}
+.picker{display:grid;gap:8px}
+.picker input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+.picker .swaps{max-height:320px;overflow-y:auto}
+.tblk .step{grid-template-columns:44px 60px 44px;flex:0 0 auto}
+.tblk .step input{min-height:44px;font-size:20px}
+.tblk .step button{min-height:44px;font-size:22px}
+.gear > input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+</style>
+<script src="store.js"></script>
+<script src="progression.js"></script>
 <script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const mins = (s) => (s == null ? '' : Math.round(s / 60) + ' min');
-const n0 = (x) => (x == null ? '' : Math.round(x));
+{
+const DBW = [5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 30, 35, 40, 45, 50, 52.5];
+// Barbell loads come from the bar and plate pairs you set under History > Bar and plates. Landmine: plates on one sleeve, bar not counted.
+const SIZES = [45, 35, 25, 15, 10, 5, 2.5];
+let gym = {bar: 45, pairs: {45: 0, 35: 0, 25: 1, 15: 1, 10: 1, 5: 0, 2.5: 0}};
+let sideCombos = [], lmCombos = [], BARW = [], LMW = [];
+function combos(limit) {
+  const out = [];
+  const rec = (i, ps, sum) => { if (i === SIZES.length) { out.push({sum, ps: ps.slice()}); return; } const sz = SIZES[i]; for (let k = 0; k <= limit(sz); k++) { for (let j = 0; j < k; j++) ps.push(sz); rec(i + 1, ps, sum + k * sz); for (let j = 0; j < k; j++) ps.pop(); } };
+  rec(0, [], 0);
+  return out.sort((a, b) => a.sum - b.sum || a.ps.length - b.ps.length);
+}
+function rebuildLoads() {
+  sideCombos = combos((sz) => gym.pairs[sz] || 0);
+  lmCombos = combos((sz) => 2 * (gym.pairs[sz] || 0));
+  BARW = [...new Set(sideCombos.map((c) => gym.bar + 2 * c.sum))].sort((a, b) => a - b);
+  LMW = [...new Set(lmCombos.map((c) => c.sum).filter((x) => x > 0))].sort((a, b) => a - b);
+  if (!LMW.length) LMW = [0];
+}
+rebuildLoads();
+const plateText = (d, w) => { if (d.kind === 'bar') { const c = sideCombos.find((x) => gym.bar + 2 * x.sum === w); return c ? (c.ps.length ? 'bar + ' + c.ps.join(' + ') + ' per side' : 'empty bar') : 'not a load your plates make'; } if (d.kind === 'lm') { const c = lmCombos.find((x) => x.sum === w); return c ? c.ps.join(' + ') + ' on the sleeve' : ''; } return ''; };
+const snapW = (d, w) => { const L = d.kind === 'bar' ? BARW : d.kind === 'lm' ? LMW : null; if (!L || w == null || L.includes(w)) return w; const below = L.filter((x) => x <= w); return below.length ? below[below.length - 1] : L[0]; };
+const EX = {
+  squat: {name: 'Back squat', kind: 'bar', rep: [4, 8], note: 'Ramp: bar × 8, then about 70% × 5 · rack safeties set'},
+  pullup: {name: 'Pull-ups, 3 s lowering', kind: 'band', rep: [4, 6], note: 'Band-assisted until 6 clean reps'},
+  bench: {name: 'Bench press', kind: 'bar', rep: [4, 8], note: 'Ramp: bar × 8, then about 70% × 5 · safeties set'},
+  row: {name: 'Barbell bent-over row', kind: 'bar', rep: [6, 8], note: 'Chest-supported row is easier on the low back'},
+  hipthrust: {name: 'Barbell hip thrust', kind: 'bar', rep: [8, 12], note: 'Bench braced against the rack · pad on the bar · first time, one lighter ramp set'},
+  backext: {name: 'Back extension', kind: 'plate', rep: [10, 15], note: '0 = bodyweight · hold a plate once 15 is easy'},
+  kneeraise: {name: 'Knee raises, vertical bench', kind: 'bw', rep: [10, 12], note: 'Lower slowly'},
+  curl: {name: 'Dumbbell curl', kind: 'db', rep: [8, 12]},
+  skull: {name: 'Dumbbell skullcrusher', kind: 'db', rep: [8, 12]},
+  farmer: {name: "Farmer's carry", kind: 'dbtime', sec: 45, note: 'Weight per hand'},
+  suitcase: {name: 'Suitcase carry, one hand', kind: 'dbtime', sec: 30, side: true},
+  speedsquat: {name: 'Speed squat to the bench', kind: 'bw', rep: [5, 5], note: 'Touch the bench, stand up as fast as you can · stop when a rep slows'},
+  plyopush: {name: 'Explosive incline push-up', kind: 'bw', rep: [5, 5], note: 'Hands on the bench · push so they leave it'},
+  rdl: {name: 'Romanian deadlift', kind: 'bar', rep: [6, 10], note: 'Ramp: bar × 8, then about 70% × 5'},
+  ohp: {name: 'One-arm dumbbell press', kind: 'db', rep: [6, 8], side: true, note: 'Landmine press if shoulders object'},
+  stepup: {name: 'Step-ups onto the bench', kind: 'db', rep: [8, 10], side: true, note: 'Weight per hand · slow 3 s step down'},
+  chinup: {name: 'Chin-ups, 3 s lowering', kind: 'band', rep: [4, 6], note: 'Palms facing you · band until 6 clean reps'},
+  dip: {name: 'Dips on the dip bars', kind: 'band', rep: [6, 10], note: 'Band-assisted · bench dips if shoulders object'},
+  calf: {name: 'Standing calf raise', kind: 'db', rep: [10, 15], note: 'On a plate edge, full stretch'},
+  sideplank: {name: 'Side plank', kind: 'time', sec: 30, side: true},
+  hammer: {name: 'Hammer curl', kind: 'db', rep: [8, 12]},
+  reardelt: {name: 'Rear-delt raise', kind: 'db', rep: [10, 15], note: 'Bent over, light, slow'},
+  hang: {name: 'Dead hang', kind: 'time', sec: 30, note: 'Hold as long as you can · log the seconds'},
+  // swap-ins
+  goblet: {name: 'Goblet squat', kind: 'db', rep: [8, 12], note: 'One dumbbell held at the chest'},
+  frontsquat: {name: 'Front squat', kind: 'bar', rep: [5, 8], note: 'Bar on the front of the shoulders'},
+  splitsquat: {name: 'Bulgarian split squat', kind: 'db', rep: [6, 10], side: true, note: 'Rear foot on the bench · weight per hand'},
+  bandpulldown: {name: 'Band lat pulldown', kind: 'band', rep: [10, 15], note: 'Band over the pull-up bar, kneel and pull to the chest'},
+  negpullup: {name: 'Negative pull-ups', kind: 'bw', rep: [3, 5], note: 'Step up to the top, lower over 5 s'},
+  dbbench: {name: 'Dumbbell bench press', kind: 'db', rep: [6, 10], note: 'Weight per hand'},
+  inclinedb: {name: 'Incline dumbbell press', kind: 'db', rep: [6, 10], note: 'Weight per hand'},
+  pushup: {name: 'Push-ups', kind: 'bw', rep: [8, 15]},
+  dbrow: {name: 'One-arm dumbbell row', kind: 'db', rep: [6, 10], side: true, note: 'Hand and knee on the bench'},
+  landminerow: {name: 'Landmine row', kind: 'lm', rep: [6, 10], note: 'Plates on the landmine end only · count the plates, not the bar'},
+  invertedrow: {name: 'Inverted row', kind: 'bw', rep: [8, 12], note: 'Bar in the rack at hip height, body straight'},
+  dbhipthrust: {name: 'Dumbbell hip thrust', kind: 'db', rep: [10, 15], note: 'Dumbbell on the hips'},
+  slhipthrust: {name: 'Single-leg hip thrust', kind: 'bw', rep: [8, 12], side: true, note: 'Shoulders on the bench'},
+  ballback: {name: 'Swiss-ball back extension', kind: 'bw', rep: [12, 15], note: 'Hips on the ball, feet against a wall'},
+  birddog: {name: 'Bird dog', kind: 'bw', rep: [8, 10], side: true, note: 'Slow, 2 s hold at the top'},
+  hangknee: {name: 'Hanging knee raise', kind: 'bw', rep: [8, 12], note: 'From the pull-up bar'},
+  deadbug: {name: 'Dead bug', kind: 'bw', rep: [8, 10], side: true, note: 'Low back pressed to the floor'},
+  inclinecurl: {name: 'Incline dumbbell curl', kind: 'db', rep: [8, 12]},
+  bandcurl: {name: 'Band curl', kind: 'band', rep: [12, 20]},
+  ohext: {name: 'Overhead dumbbell triceps extension', kind: 'db', rep: [8, 12], note: 'One dumbbell, both hands'},
+  kickback: {name: 'Dumbbell kickback', kind: 'db', rep: [10, 12]},
+  benchdip: {name: 'Bench dips', kind: 'bw', rep: [8, 15], note: 'Hands on the bench edge'},
+  cgpushup: {name: 'Close-grip push-ups', kind: 'bw', rep: [8, 15], note: 'Hands under the shoulders, elbows in'},
+  farmerhold: {name: 'Farmer hold (standing)', kind: 'dbtime', sec: 45, note: 'Weight per hand'},
+  squatjump: {name: 'Small squat jump', kind: 'bw', rep: [5, 5], note: 'Quarter-depth, land softly'},
+  faststepup: {name: 'Fast step-up', kind: 'bw', rep: [5, 5], side: true, note: 'Drive up as fast as you can'},
+  fastpushup: {name: 'Fast push-up (floor)', kind: 'bw', rep: [5, 5]},
+  dbrdl: {name: 'Dumbbell Romanian deadlift', kind: 'db', rep: [8, 12], note: 'Weight per hand'},
+  slrdl: {name: 'Single-leg dumbbell RDL', kind: 'db', rep: [6, 10], side: true},
+  goodmorning: {name: 'Barbell good morning', kind: 'bar', rep: [8, 12], note: 'Light · flat back'},
+  landminepress: {name: 'Landmine press', kind: 'lm', rep: [6, 10], side: true, note: 'Plates on the landmine end only'},
+  dbpress: {name: 'Standing dumbbell press', kind: 'db', rep: [6, 10], note: 'Both arms · weight per hand'},
+  arnold: {name: 'Arnold press', kind: 'db', rep: [8, 10]},
+  revlunge: {name: 'Reverse lunge', kind: 'db', rep: [8, 10], side: true, note: 'Weight per hand'},
+  slcalf: {name: 'Single-leg calf raise', kind: 'db', rep: [10, 15], side: true, note: 'On a plate edge, holding a dumbbell'},
+  seatedcalf: {name: 'Seated dumbbell calf raise', kind: 'db', rep: [12, 20], note: 'Dumbbell on the knees'},
+  pallof: {name: 'Band Pallof press', kind: 'band', rep: [8, 10], side: true, note: 'Band at chest height, press out and hold 2 s'},
+  suitcasehold: {name: 'Suitcase hold', kind: 'dbtime', sec: 30, side: true, note: 'One dumbbell, stand tall'},
+  facepull: {name: 'Band face pull', kind: 'band', rep: [12, 20]},
+  pullapart: {name: 'Band pull-apart', kind: 'band', rep: [15, 20]},
+  ytraise: {name: 'Incline Y-raise', kind: 'db', rep: [10, 12], note: 'Chest on the incline bench'},
+  flexhang: {name: 'Flexed-arm hang', kind: 'time', sec: 20, note: 'Chin over the bar, hold'},
+  chestrow: {name: 'Chest-supported dumbbell row', kind: 'db', rep: [8, 10], note: 'Chest on the incline bench, both arms · no load on the low back'},
+  curlup: {name: 'McGill curl-up', kind: 'bw', rep: [5, 6], note: 'Each rep is an 8–10 s hold'}
+};
+const ALT = {
+  squat: [['goblet', 'Same muscles, easier on the back'], ['frontsquat', 'More quads, lighter load'], ['splitsquat', 'One leg at a time']],
+  pullup: [['chinup', 'Same pull, more biceps'], ['bandpulldown', 'Same lats, lighter'], ['negpullup', 'Lowering only']],
+  bench: [['dbbench', 'Same chest and triceps'], ['inclinedb', 'More upper chest and shoulders'], ['pushup', 'No setup']],
+  row: [['chestrow', 'Chest on the bench, no load on the low back'], ['dbrow', 'One arm, other hand on the bench'], ['invertedrow', 'Bodyweight']],
+  chestrow: [['dbrow', 'One arm, other hand on the bench'], ['invertedrow', 'Bodyweight, back unloaded']],
+  curlup: [['deadbug', 'Abs, lying down'], ['birddog', 'Back and hips, no load'], ['pallof', 'Core, anti-rotation']],
+  landminepress: [['inclinedb', 'Below overhead; turn palms in if the left shoulder complains'], ['pushup', 'No setup']],
+  cgpushup: [['skull', 'Triceps only, lying down'], ['kickback', 'Triceps, lighter']],
+  hipthrust: [['dbhipthrust', 'Same glutes, lighter setup'], ['slhipthrust', 'One leg, no bar'], ['backext', 'Glutes and back of the hips']],
+  backext: [['ballback', 'Same low back'], ['birddog', 'Low back, no equipment']],
+  kneeraise: [['curlup', 'Abs without bending the spine'], ['deadbug', 'Abs, lying down'], ['pallof', 'Core, anti-rotation']],
+  curl: [['hammer', 'Biceps and forearms'], ['inclinecurl', 'Biceps, longer stretch'], ['bandcurl', 'Light, no dumbbells']],
+  skull: [['kickback', 'Triceps, lighter'], ['cgpushup', 'Triceps and chest']],
+  farmer: [['suitcase', 'Grip and core, one side'], ['farmerhold', 'Grip, standing still']],
+  suitcase: [['farmer', 'Grip, both hands'], ['suitcasehold', 'Core and grip, standing still']],
+  speedsquat: [['squatjump', 'Leg power, with a small jump'], ['faststepup', 'Leg power, one leg']],
+  plyopush: [['fastpushup', 'Same, on the floor'], ['pushup', 'Upper body, no speed']],
+  rdl: [['dbrdl', 'Same hamstrings and glutes'], ['slrdl', 'One leg, balance too'], ['hipthrust', 'Glutes and hamstrings, back unloaded']],
+  ohp: [['landminepress', 'Angled press, easier on the shoulders'], ['inclinedb', 'Below overhead']],
+  stepup: [['revlunge', 'Same legs'], ['splitsquat', 'Same legs, harder'], ['goblet', 'Both legs']],
+  chinup: [['pullup', 'Same pull, more back'], ['bandpulldown', 'Same lats, lighter'], ['negpullup', 'Lowering only']],
+  dip: [['cgpushup', 'Triceps and chest'], ['skull', 'Triceps only, lying down']],
+  calf: [['slcalf', 'One leg, harder'], ['seatedcalf', 'Lower calf, seated']],
+  sideplank: [['pallof', 'Core, standing, anti-rotation'], ['suitcasehold', 'Side core, standing'], ['deadbug', 'Core, lying down']],
+  hammer: [['curl', 'Biceps'], ['inclinecurl', 'Biceps, longer stretch'], ['bandcurl', 'Light, no dumbbells']],
+  reardelt: [['facepull', 'Rear shoulders, with a band'], ['pullapart', 'Rear shoulders, lightest'], ['ytraise', 'Rear and lower traps']],
+  hang: [['flexhang', 'Grip and lats'], ['farmerhold', 'Grip, standing']]
+};
+const SESS = {
+  A: [{l: 'Pair 1', r: 120, x: [['squat', 2], ['pullup', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['chestrow', 2]]}, {l: 'Pair 3', r: 60, x: [['hipthrust', 2], ['backext', 2]]}, {l: 'Arms', r: 30, x: [['curl', 2], ['skull', 2]]}, {l: 'Finish', r: 45, x: [['farmer', 2]]}],
+  B: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['rdl', 2], ['landminepress', 2]]}, {l: 'Pair 2', r: 90, x: [['stepup', 2], ['chinup', 2]]}, {l: 'Pair 3', r: 60, x: [['cgpushup', 2], ['calf', 2]]}, {l: 'Arms', r: 30, x: [['hammer', 2], ['reardelt', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}],
+  Full: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['squat', 2], ['pullup', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['chestrow', 2]]}, {l: 'Pair 3', r: 120, x: [['rdl', 3], ['landminepress', 3]]}, {l: 'Pair 4', r: 90, x: [['hipthrust', 3], ['stepup', 3]]}, {l: 'Back', r: 60, x: [['backext', 2]]}, {l: 'Arms', r: 30, x: [['curl', 2], ['skull', 2]]}, {l: 'Carries', r: 45, x: [['farmer', 2], ['suitcase', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}]
+};
+const CUE = {
+  squat: 'Brace, sit down between your hips, knees track over toes, drive up through mid-foot.', pullup: 'Start from a dead hang, pull your chest to the bar, lower for 3 s.', bench: 'Shoulder blades pinched, bar to the lower chest, press up and slightly back.', row: 'Hinge to about 45°, flat back, pull the bar to your belly button.', hipthrust: 'Chin tucked, drive through your heels, ribs down; hips level with shoulders at the top.', backext: 'Hinge at the hips with a flat back; stop when your body is straight, no higher.', kneeraise: 'Back against the pad, curl your knees toward your chest without swinging, lower slowly.', curl: 'Elbows pinned at your sides, no swinging, lower slowly.', skull: 'Lying on the bench, elbows pointed up, lower the dumbbells beside your head.', farmer: 'Stand tall, shoulders down, short quick steps.', suitcase: 'One dumbbell, stay perfectly upright; don\u2019t lean toward it.', speedsquat: 'Sit back to touch the bench, then stand up as fast as you can.', plyopush: 'Body straight, lower to the bench, push hard enough that your hands leave it.', rdl: 'Soft knees, push the hips back, bar close to your legs; stop at mid-shin with a flat back.', ohp: 'Squeeze your glutes, press straight up beside your head, don\u2019t lean back.', stepup: 'Whole foot on the bench, drive through that heel, lower over 3 s.', chinup: 'Palms toward you, chin over the bar, lower for 3 s.', dip: 'Lean slightly forward, lower until your shoulders are just below your elbows, press up.', calf: 'Full stretch at the bottom, pause at the top.', sideplank: 'Elbow under the shoulder, hips up, straight line from head to feet.', hammer: 'Palms facing each other, elbows still.', reardelt: 'Hinge forward, slight bend in the elbows, raise out to the sides leading with the elbows.', hang: 'Full grip, shoulders slightly engaged, breathe.',
+  goblet: 'Dumbbell at the chest, elbows inside the knees at the bottom.', frontsquat: 'Bar on the front of the shoulders, elbows high, stay upright.', splitsquat: 'Rear foot on the bench, drop straight down, front knee over the toes.', bandpulldown: 'Band over the bar, kneel, pull your elbows down to your sides.', negpullup: 'Step up to the top, lower over 5 s.', dbbench: 'Dumbbells over the chest, lower to chest level, press them together.', inclinedb: 'Bench at about 30°, lower to the upper chest.', pushup: 'Body straight, chest to the floor, elbows about 45° from your body.', dbrow: 'Hand and knee on the bench, pull the dumbbell to your hip.', landminerow: 'Straddle the bar, hinge, pull the end toward your chest.', invertedrow: 'Bar at hip height, body straight, pull your chest to the bar.', dbhipthrust: 'Dumbbell on the hips, drive through your heels, squeeze at the top.', slhipthrust: 'One foot planted, other knee up, drive your hips level.', ballback: 'Hips on the ball, feet braced, lift to a straight line.', birddog: 'On hands and knees, reach the opposite arm and leg, hold 2 s, no twisting.', hangknee: 'Hang from the bar, curl your knees up without swinging.', deadbug: 'Low back flat to the floor, lower the opposite arm and leg slowly.', inclinecurl: 'Lie back on the incline bench, arms hanging, curl without moving your elbows.', bandcurl: 'Stand on the band, curl with your elbows pinned.', ohext: 'One dumbbell overhead in both hands, lower behind your head, elbows forward.', kickback: 'Hinge forward, upper arm still, straighten the elbow fully.', benchdip: 'Hands on the bench edge, lower until your elbows reach 90°.', cgpushup: 'Hands under the shoulders, elbows brush your ribs.', farmerhold: 'Stand tall holding both dumbbells, shoulders down.', squatjump: 'Quarter squat, jump a few inches, land softly.', faststepup: 'Drive up onto the bench as fast as you can, step down with control.', fastpushup: 'Lower with control, push up as fast as you can.', dbrdl: 'Dumbbells close to your legs, hips back, flat back.', slrdl: 'Stand on one leg, hinge forward, back leg straight behind you.', goodmorning: 'Bar on the upper back, soft knees, hinge until your torso is near horizontal.', landminepress: 'Hold the bar end at the shoulder, press up and forward.', dbpress: 'Press both dumbbells overhead, ribs down.', arnold: 'Start with palms facing you, rotate them out as you press.', revlunge: 'Step back, lower the back knee toward the floor, push through the front heel.', slcalf: 'One foot on a plate edge, full stretch, pause at the top.', seatedcalf: 'Dumbbell on the knees, heels all the way down, then up high.', pallof: 'Band at chest height to your side, press straight out and resist the twist.', suitcasehold: 'One dumbbell at your side, stand perfectly upright.', facepull: 'Band at face height, pull toward your forehead, elbows high.', pullapart: 'Arms straight out front, pull the band apart to your chest.', ytraise: 'Chest on the incline bench, raise your arms in a Y, thumbs up.', flexhang: 'Chin over the bar, hold still.', chestrow: 'Bench at about 30°, chest on the pad, pull both dumbbells to your lower ribs.', curlup: 'One knee bent, hands under the arch of your low back; lift head and shoulders slightly as one unit and hold.'
+};
+const WARM = ['Jumping jacks · 60 s', 'McGill curl-up · 3 × 10 s holds', 'Side plank · 3 × 10 s / side', 'Bird dog · 3 × 10 s / side', 'Bodyweight squats · 10', 'Band pull-aparts · 15'];
+const DEFAULT_SESS = JSON.parse(JSON.stringify(SESS));
+// Hidden from the template picker unless "Show all" is on: overhead dumbbell pressing,
+// dips off a bench, loaded spinal flexion, and the good morning.
+const RESTRICT = new Set(['ohp', 'dbpress', 'arnold', 'benchdip', 'ohext', 'goodmorning', 'hangknee', 'kneeraise']);
+const PAIN_SITES = [['low_back', 'Low back'], ['shoulder_left', 'L shoulder'], ['shoulder_right', 'R shoulder'], ['knee_left', 'L knee'], ['knee_right', 'R knee'], ['neck', 'Neck'], ['other', 'Other']];
+const siteLabel = (k) => (PAIN_SITES.find(([x]) => x === k) || [k, k])[1];
+let bands = ['blue/medium', 'none'];
+let ftp = null;
+let tplOpen = 'A';
+let pickFor = null;
+let pickAll = false;
+const painOpen = {};
 
-async function load() {
-  const h = await (await fetch('api/health')).json();
-  $('counts').innerHTML = Object.entries(h.counts).map(([k, v]) => `<tr><td>${esc(k.replace(/_/g, ' '))}</td><td class="n">${v.toLocaleString()}</td></tr>`).join('');
-  $('runs').innerHTML = '<tr><th>Job</th><th>Finished</th><th>Result</th></tr>' + Object.entries(h.last).map(([k, r]) => r
-    ? `<tr><td>${esc(k)}</td><td>${esc(new Date(r.finished_at).toLocaleString())}</td><td class="${r.ok ? 'ok' : 'bad'}">${esc(r.message)}</td></tr>`
-    : `<tr><td>${esc(k)}</td><td colspan="2" class="sub">not run yet</td></tr>`).join('');
-  const rides = await (await fetch('api/peloton/workouts')).json();
-  $('rides').innerHTML = '<tr><th>Date</th><th>Class</th><th>Time</th><th>Avg W</th><th>Best 3 min</th></tr>' + rides.slice(0, 15).map((r) =>
-    `<tr><td>${esc(r.local_date)}</td><td>${esc(r.title)}</td><td>${mins(r.duration_s)}</td><td class="n">${n0(r.avg_power)}</td><td class="n">${n0(r.best_180s_w)}</td></tr>`).join('');
+const pad = (n) => String(n).padStart(2, '0');
+const localDate = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const fmtDate = (s) => { const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'}); };
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); if (props) for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); } for (const c of kids) if (c != null) e.append(c); return e; };
+const isTime = (d) => d.kind === 'time' || d.kind === 'dbtime';
+const hasW = (d) => d.kind === 'bar' || d.kind === 'db' || d.kind === 'plate' || d.kind === 'dbtime' || d.kind === 'lm';
+const listStep = (L, w, dir) => { if (dir > 0) { const n = L.find((x) => x > w + 0.01); return n == null ? L[L.length - 1] : n; } const p = [...L].reverse().find((x) => x < w - 0.01); return p == null ? L[0] : p; };
+const stepW = (d, w, dir) => {
+  if (d.kind === 'db' || d.kind === 'dbtime') return listStep(DBW, w, dir);
+  if (d.kind === 'bar') return listStep(BARW, w, dir);
+  if (d.kind === 'lm') return listStep(LMW, w, dir);
+  if (d.kind === 'plate') return listStep([0, 10, 15, 25], w, dir);
+  return w;
+};
+const fmtW = (w) => (Number.isInteger(w) ? String(w) : w.toFixed(1));
+
+// ---- state ----
+let db = null;
+let session = null;
+let today = localDate();
+let workouts = [];       // recent docs, newest first
+let baseline = {};       // exKey -> {w, reps, sec, date}
+let history = {};        // exKey -> [{d, w, r}] weekly top sets imported from Fitbod
+let progEx = 'squat';
+let cur = null;          // current workout doc data
+let ui = {};             // `${ex}|${n}` -> {w, reps, sec, rir, editing}
+const warmHas = (i) => (cur.warm || []).includes(WARM[i]);
+const swapOpen = {};
+const formOpen = {};
+let view = 'log';
+let saveState = '';
+const main = document.getElementById('main');
+
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+function defaultSession() {
+  const day = new Date().getDay();
+  if (day === 2) return 'A';
+  if (day === 4) return 'B';
+  if (day === 6 || day === 0) return 'Full';
+  const last = workouts[0];
+  if (!last) return 'A';
+  return last.session === 'A' ? 'B' : 'A';
 }
 
-$('sync').onclick = async () => {
-  $('syncmsg').textContent = 'Syncing…';
+function lastFor(ex) {
+  for (const w of workouts) {
+    if (cur && w.id === cur.id) continue;
+    const s = (w.sets || []).filter((x) => x.ex === ex);
+    if (s.length) return {date: w.date, sets: s};
+  }
+  const b = baseline[ex];
+  if (b) return {date: b.date, sets: [{w: b.w, reps: b.reps, sec: b.sec}], base: true};
+  return null;
+}
+
+function suggestion(ex, d) {
+  if (!cur) return null;
+  return Progression.advise(ex, d, workouts.filter((w) => w.id !== cur.id), {today: cur.date, baseline: baseline[ex] || null, stepW, hasW, isTime});
+}
+
+function plan() { return SESS[cur.session]; }
+function eff(orig) { return (cur.swaps && cur.swaps[orig]) || orig; }
+function logged(ex, n) { return (cur.sets || []).find((s) => s.ex === ex && s.n === n); }
+function setsFor(ex, base) { const extra = (cur.extraSets && cur.extraSets[ex]) || 0; const maxLogged = Math.max(0, ...(cur.sets || []).filter((s) => s.ex === ex).map((s) => s.n)); return Math.max(base + extra, maxLogged); }
+
+function initUi(ex, n) {
+  const k = ex + '|' + n;
+  if (ui[k]) return ui[k];
+  const d = EX[ex];
+  const last = lastFor(ex);
+  const sug = suggestion(ex, d, last);
+  const prevThis = logged(ex, n - 1);
+  const lastW = last ? last.sets[Math.min(n, last.sets.length) - 1] : null;
+  const w = prevThis && prevThis.w != null ? prevThis.w : sug ? sug.w : lastW && !last.base && lastW.w != null && lastW.w > 0 ? lastW.w : d.w != null ? d.w : null;
+  const reps = prevThis && prevThis.reps != null ? prevThis.reps : d.rep ? (lastW && lastW.reps ? Math.max(d.rep[0], Math.min(d.rep[1], lastW.reps)) : d.rep[0]) : null;
+  const sec = isTime(d) ? (prevThis && prevThis.sec ? prevThis.sec : lastW && lastW.sec ? lastW.sec : d.sec) : null;
+  ui[k] = {w: hasW(d) ? snapW(d, w) : null, reps: isTime(d) ? null : reps, sec, rir: Progression.rirTarget(ex, cur.date), editing: false, pain: null, band: d.kind === 'band' ? ((last && (last.sets.find((x) => x.band) || {}).band) || bands[0]) : undefined};
+  return ui[k];
+}
+
+// ---- persistence ----
+let saving = false, dirty = false, saveTimer = null;
+function setSave(text, err) { saveState = text; const s = document.getElementById('save'); if (s) { s.textContent = text; s.className = 'save' + (err ? ' err' : ''); } }
+function queueSave() {
+  cur.updatedAt = new Date().toISOString();
+  lsSet('gymlog-draft', cur);
+  dirty = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 400);
+  setSave('Saving…');
+}
+async function flush() {
+  if (saving || !dirty) return;
+  if (!db) { setSave('Saved on this phone only — not connected', true); return; }
+  saving = true; dirty = false;
+  const data = JSON.parse(JSON.stringify(cur));
   try {
-    const r = await (await fetch('api/sync/peloton', {method: 'POST'})).json();
-    $('syncmsg').textContent = r.message;
-  } catch (e) { $('syncmsg').textContent = 'Could not reach forge.'; }
-  load();
-};
-load().catch(() => { $('counts').innerHTML = '<tr><td class="bad">Could not reach the server.</td></tr>'; });
+    await db.doc('workouts/' + cur.id).set(data);
+    const i = workouts.findIndex((w) => w.id === cur.id);
+    if (i >= 0) workouts[i] = data; else workouts.unshift(data);
+    setSave('Saved ✓');
+  } catch (e) {
+    dirty = true;
+    setSave('Not saved yet — retrying', true);
+    setTimeout(flush, 8000);
+  } finally {
+    saving = false;
+    if (dirty) setTimeout(flush, 400);
+  }
+}
+
+// ---- rest timer ----
+let restEnd = 0, restTick = null, wakeLock = null;
+const bar = document.getElementById('bar');
+function showBar() { bar.hidden = false; }
+function startRest(sec, label) {
+  showBar();
+  clearInterval(restTick);
+  const t = document.getElementById('timer');
+  const lab = document.getElementById('timerLabel');
+  if (!sec) { restEnd = 0; t.firstChild.nodeValue = label ? 'Go' : '—'; t.classList.add('zero'); lab.textContent = label || 'Rest'; return; }
+  restEnd = Date.now() + sec * 1000;
+  t.classList.remove('zero');
+  lab.textContent = label || 'Rest';
+  const tick = () => {
+    const left = Math.max(0, Math.round((restEnd - Date.now()) / 1000));
+    t.firstChild.nodeValue = Math.floor(left / 60) + ':' + pad(left % 60);
+    if (left <= 0) { clearInterval(restTick); t.classList.add('zero'); t.firstChild.nodeValue = 'Go'; bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash'); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {} }
+  };
+  tick();
+  restTick = setInterval(tick, 250);
+}
+document.getElementById('plus30').addEventListener('click', () => { if (restEnd) { restEnd = Math.max(restEnd, Date.now()) + 30000; } else startRest(30); });
+document.getElementById('skip').addEventListener('click', () => { clearInterval(restTick); restEnd = 0; const t = document.getElementById('timer'); t.firstChild.nodeValue = 'Go'; t.classList.add('zero'); });
+async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view === 'log') keepAwake(); });
+
+// ---- next-up logic ----
+function order() {
+  const out = [];
+  for (const b of plan()) {
+    const max = Math.max(...b.x.map(([o, n]) => setsFor(eff(o), n)));
+    for (let r = 1; r <= max; r++) for (const [o, n] of b.x) { const ex = eff(o); if (r <= setsFor(ex, n)) out.push({ex, n: r, block: b}); }
+  }
+  return out;
+}
+function nextPending() { return order().find((o) => !logged(o.ex, o.n)) || null; }
+
+// ---- render ----
+function render() {
+  document.querySelectorAll('.tabs [data-s]').forEach((b) => b.setAttribute('aria-pressed', String(view === 'log' && b.dataset.s === session)));
+  document.getElementById('histBtn').setAttribute('aria-pressed', String(view === 'hist'));
+  main.replaceChildren();
+  if (view === 'hist') return renderHistory();
+  const nx = nextPending();
+  if (cur.finishedAt) main.append(el('div', {class: 'summary', text: 'Finished ' + new Date(cur.finishedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + (cur.sets || []).length + ' sets logged. You can still edit below.'}));
+  const warm = el('details', {class: 'warm', open: !(cur.sets || []).length && !(cur.warm || []).length ? true : false}, el('summary', {text: 'Warm-up + McGill Big 3 · 6 min'}));
+  const wl = el('div', {class: 'wl'});
+  WARM.forEach((w, i) => wl.append(el('button', {type: 'button', 'aria-pressed': String(warmHas(i)), onclick: () => { cur.warm = warmHas(i) ? cur.warm.filter((x) => x !== w) : [...(cur.warm || []), w]; queueSave(); render(); }}, el('span', {text: w}), el('span', {text: warmHas(i) ? '✓' : ''}))));
+  warm.append(wl);
+  main.append(warm);
+  for (const b of plan()) {
+    const blk = el('section', {class: 'block'});
+    blk.append(el('div', {class: 'blabel'}, el('span', {text: b.l}), el('span', {text: b.r ? 'Rest ' + (b.r >= 60 ? (b.r / 60) + ' min' : b.r + ' s') + ' after each round' : ''})));
+    for (const [o, n] of b.x) blk.append(renderCard(o, n, b, nx));
+    main.append(blk);
+  }
+  main.append(renderFinish());
+}
+
+function renderCard(orig, base, block, nx) {
+  const ex = eff(orig);
+  const d = EX[ex];
+  const total = setsFor(ex, base);
+  const doneAll = Array.from({length: total}, (_, i) => logged(ex, i + 1)).every(Boolean);
+  const card = el('article', {class: 'card' + (nx && nx.ex === ex ? ' next' : '') + (doneAll ? ' done' : ''), id: 'c-' + ex});
+  const target = (isTime(d) ? base + ' × ' + d.sec + ' s' : base + ' × ' + (d.rep[0] === d.rep[1] ? d.rep[0] : d.rep[0] + '–' + d.rep[1])) + (d.side ? ' / side' : '');
+  const anyLogged = (cur.sets || []).some((s) => s.ex === ex);
+  const head = el('div', {class: 'chead'}, el('div', {class: 'ex', text: d.name}));
+  const btns = el('div', {class: 'cbtns'});
+  head.append(btns);
+  if (CUE[ex]) btns.append(el('button', {type: 'button', class: 'swapbtn', 'aria-expanded': String(!!formOpen[ex]), text: formOpen[ex] ? 'Hide' : 'Form', onclick: () => { formOpen[ex] = !formOpen[ex]; render(); }}));
+  if (!anyLogged && (ALT[orig] || ex !== orig)) btns.append(el('button', {type: 'button', class: 'swapbtn', 'aria-expanded': String(!!swapOpen[orig]), text: swapOpen[orig] ? 'Close' : 'Swap', onclick: () => { swapOpen[orig] = !swapOpen[orig]; render(); }}));
+  card.append(head);
+  if (formOpen[ex] && CUE[ex]) card.append(el('div', {class: 'cue'}, el('span', {text: CUE[ex] + ' '}), el('a', {href: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(d.name + ' exercise form'), target: '_blank', rel: 'noopener', text: 'Watch a demo'})));
+  if (ex !== orig) card.append(el('div', {class: 'meta', text: 'Swapped in for ' + EX[orig].name + ' today'}));
+  if (swapOpen[orig] && !anyLogged) {
+    const list = el('div', {class: 'swaps'});
+    if (ex !== orig) list.append(el('button', {type: 'button', onclick: () => doSwap(orig, null)}, el('b', {text: 'Back to ' + EX[orig].name}), el('span', {text: 'The planned exercise'})));
+    for (const [k, why] of (ALT[orig] || [])) if (k !== ex) list.append(el('button', {type: 'button', onclick: () => doSwap(orig, k)}, el('b', {text: EX[k].name}), el('span', {text: why})));
+    card.append(list);
+  }
+  card.append(el('div', {class: 'meta'}, el('b', {text: target}), d.note ? ' · ' + d.note : ''));
+  const last = lastFor(ex);
+  if (last) {
+    const txt = last.sets.map((s) => (s.w ? fmtW(s.w) + ' × ' : '') + (s.sec ? s.sec + ' s' : s.reps != null ? s.reps : '')).join(', ');
+    card.append(el('div', {class: 'meta', text: (last.base ? 'Last in Fitbod: ' : 'Last: ') + txt + ' · ' + fmtDate(last.date)}));
+  }
+  const sug = cur.date && suggestion(ex, d, last);
+  if (sug && !logged(ex, 1)) {
+    const arrow = {up: '↑', down: '↓', restart: '↓', hold: '→', start: '→', ceiling: '■', stall: '■'}[sug.kind] || '→';
+    card.append(el('div', {class: 'meta' + (sug.kind === 'ceiling' || sug.kind === 'stall' ? ' flag' : ''), text: arrow + ' ' + fmtW(sug.w) + ' lb today: ' + sug.why}));
+  }
+  for (let n = 1; n <= total; n++) card.append(renderSet(ex, n, block));
+  card.append(el('button', {type: 'button', class: 'addset', text: '+ Add a set', onclick: () => { cur.extraSets = cur.extraSets || {}; cur.extraSets[ex] = (cur.extraSets[ex] || 0) + 1; queueSave(); render(); }}));
+  return card;
+}
+
+function stepper(value, unit, onMinus, onPlus, onInput, mode) {
+  const inp = el('input', {type: 'text', inputmode: mode || 'decimal', value: value == null ? '' : String(value), 'aria-label': unit});
+  inp.addEventListener('change', () => { const v = parseFloat(inp.value); onInput(Number.isFinite(v) ? v : null); });
+  return el('div', {class: 'step'}, el('button', {type: 'button', 'aria-label': 'Less ' + unit, text: '−', onclick: onMinus}), inp, el('button', {type: 'button', 'aria-label': 'More ' + unit, text: '+', onclick: onPlus}), el('span', {class: 'u', text: unit}));
+}
+
+function renderSet(ex, n, block) {
+  const d = EX[ex];
+  const s = logged(ex, n);
+  const u = initUi(ex, n);
+  const wrap = el('div', {class: 'set'});
+  if (s && !u.editing) {
+    const val = (s.w != null && hasW(d) ? fmtW(s.w) + (d.kind === 'plate' && !s.w ? ' (bw)' : ' lb') + ' × ' : '') + (s.sec != null ? s.sec + ' s' : s.reps) + (d.side ? ' / side' : '') + (s.rir != null ? '  ·  ' + (s.rir >= 4 ? '4+' : s.rir) + ' left' : '') + (s.band ? '  ·  ' + s.band : '') + (s.pain ? '  ·  pain: ' + siteLabel(s.pain.site) + ' ' + s.pain.score + '/5' : '');
+    wrap.append(el('div', {class: 'logged'}, el('span', {class: 'lab', text: String(n)}), el('span', {class: 'val', text: '✓ ' + val}), el('button', {type: 'button', text: 'Edit', onclick: () => { Object.assign(u, {w: s.w, reps: s.reps, sec: s.sec, rir: s.rir, pain: s.pain || null, band: s.band, editing: true}); render(); }})));
+    return wrap;
+  }
+  const line = el('div', {class: 'line'}, el('span', {class: 'lab', text: String(n)}));
+  if (hasW(d)) line.append(stepper(u.w, d.kind === 'db' || d.kind === 'dbtime' ? 'lb per dumbbell' : d.kind === 'plate' ? 'lb plate (0 = bw)' : d.kind === 'lm' ? 'lb of plates' : 'lb · ' + plateText(d, u.w), () => { u.w = stepW(d, u.w || 0, -1); render(); }, () => { u.w = stepW(d, u.w || 0, 1); render(); }, (v) => { u.w = v; }));
+  else line.append(el('div', {class: 'meta', text: d.kind === 'band' ? 'Band' : 'Bodyweight'}));
+  if (isTime(d)) line.append(stepper(u.sec, 'seconds', () => { u.sec = Math.max(5, (u.sec || 0) - 5); render(); }, () => { u.sec = (u.sec || 0) + 5; render(); }, (v) => { u.sec = v; }, 'numeric'));
+  else line.append(stepper(u.reps, 'reps' + (d.side ? ' / side' : ''), () => { u.reps = Math.max(0, (u.reps || 0) - 1); render(); }, () => { u.reps = (u.reps || 0) + 1; render(); }, (v) => { u.reps = v; }, 'numeric'));
+  wrap.append(line);
+  if (d.kind === 'band') wrap.append(renderBand(u));
+  wrap.append(renderPain(ex + '|' + n, u));
+  const rir = el('div', {class: 'rir', role: 'group', 'aria-label': 'Reps left in the tank'});
+  [0, 1, 2, 3, 4].forEach((r) => rir.append(el('button', {type: 'button', 'aria-pressed': String(u.rir === r), text: r === 4 ? '4+' : String(r), onclick: () => { u.rir = r; render(); }})));
+  rir.append(el('span', {class: 'rirl', text: 'Reps left in the tank · target ' + (Progression.rirTarget(ex, cur.date) === 2 ? '2' : '1–2')}));
+  wrap.append(el('div', {class: 'line2'}, el('span'), rir, el('button', {type: 'button', class: 'ok', text: s ? 'Save' : 'Done', onclick: () => logSet(ex, n, block)})));
+  return wrap;
+}
+
+function doSwap(orig, k) {
+  cur.swaps = cur.swaps || {};
+  const prev = eff(orig);
+  if (k) cur.swaps[orig] = k; else delete cur.swaps[orig];
+  for (const key of Object.keys(ui)) if (key.startsWith(prev + '|') || (k && key.startsWith(k + '|'))) delete ui[key];
+  swapOpen[orig] = false;
+  queueSave();
+  render();
+}
+
+function logSet(ex, n, block) {
+  const d = EX[ex];
+  const u = ui[ex + '|' + n];
+  const rec = {ex, n, w: hasW(d) ? (u.w == null ? null : +u.w) : null, reps: isTime(d) ? null : (u.reps == null ? null : +u.reps), sec: isTime(d) ? (u.sec == null ? null : +u.sec) : null, rir: u.rir, t: new Date().toISOString()};
+  if (u.pain) rec.pain = {site: u.pain.site, score: u.pain.score};
+  if (d.kind === 'band' && u.band) rec.band = u.band;
+  const i = (cur.sets || []).findIndex((s) => s.ex === ex && s.n === n);
+  cur.sets = cur.sets || [];
+  const wasEdit = i >= 0;
+  if (wasEdit) cur.sets[i] = rec; else cur.sets.push(rec);
+  u.editing = false;
+  const nk = ex + '|' + (n + 1);
+  if (ui[nk] && !logged(ex, n + 1)) { if (rec.w != null) ui[nk].w = rec.w; if (rec.reps != null) ui[nk].reps = rec.reps; if (rec.sec != null) ui[nk].sec = rec.sec; if (rec.band) ui[nk].band = rec.band; }
+  queueSave();
+  keepAwake();
+  if (!wasEdit) {
+    const nx = nextPending();
+    const sameBlockNext = nx && nx.block === block && nx.n === n;
+    if (sameBlockNext) startRest(0, 'Next: ' + EX[nx.ex].name);
+    else startRest(block.r, nx ? 'Then: ' + EX[nx.ex].name : 'Last set done');
+  }
+  render();
+  const nx2 = nextPending();
+  if (nx2 && !wasEdit) { const c = document.getElementById('c-' + nx2.ex); if (c) c.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+}
+
+function renderFinish() {
+  const box = el('section', {class: 'finish'});
+  const ta = el('textarea', {placeholder: 'Notes (optional): how it felt, anything that hurt, plates you used', 'aria-label': 'Notes'});
+  ta.value = cur.note || '';
+  ta.addEventListener('change', () => { cur.note = ta.value; queueSave(); });
+  box.append(ta);
+  box.append(el('button', {type: 'button', class: 'go', text: cur.finishedAt ? 'Update finished session' : 'Finish session', onclick: () => { cur.finishedAt = new Date().toISOString(); queueSave(); clearInterval(restTick); bar.hidden = true; render(); window.scrollTo({top: 0, behavior: 'smooth'}); }}));
+  return box;
+}
+
+function renderBand(u) {
+  const row = el('div', {class: 'chips', role: 'group', 'aria-label': 'Band'});
+  for (const b of bands) row.append(el('button', {type: 'button', 'aria-pressed': String(u.band === b), text: b, onclick: () => { u.band = b; render(); }}));
+  return row;
+}
+
+function renderPain(key, u) {
+  const box = el('div', {class: 'pain'});
+  box.append(el('button', {type: 'button', class: 'painbtn' + (u.pain ? ' on' : ''), 'aria-expanded': String(!!painOpen[key]),
+    text: u.pain ? 'Pain: ' + siteLabel(u.pain.site) + ' ' + u.pain.score + '/5' : 'Pain?', onclick: () => { painOpen[key] = !painOpen[key]; render(); }}));
+  if (painOpen[key]) {
+    const sites = el('div', {class: 'chips', role: 'group', 'aria-label': 'Where'});
+    for (const [k, lab] of PAIN_SITES) sites.append(el('button', {type: 'button', 'aria-pressed': String(!!u.pain && u.pain.site === k), text: lab, onclick: () => { u.pain = {site: k, score: (u.pain && u.pain.score) || 2}; render(); }}));
+    const scores = el('div', {class: 'chips', role: 'group', 'aria-label': 'How bad, 1 to 5'});
+    for (let sc = 1; sc <= 5; sc++) scores.append(el('button', {type: 'button', 'aria-pressed': String(!!u.pain && u.pain.score === sc), text: String(sc), onclick: () => { u.pain = {site: (u.pain && u.pain.site) || 'other', score: sc}; render(); }}));
+    scores.append(el('button', {type: 'button', text: 'No pain', onclick: () => { u.pain = null; painOpen[key] = false; render(); }}));
+    box.append(sites, scores, el('div', {class: 'meta', text: 'Logged pain holds this lift’s weight next time; low-back pain also holds squats and hinges for a week.'}));
+  }
+  return box;
+}
+
+function applyTemplates(v) {
+  if (!v || typeof v !== 'object') return;
+  for (const k of Object.keys(DEFAULT_SESS)) {
+    const t = v[k];
+    if (!Array.isArray(t)) continue;
+    const clean = t.filter((b) => b && Array.isArray(b.x)).map((b) => ({l: String(b.l || 'Block'), r: Math.max(0, +b.r || 0),
+      x: b.x.filter((x) => Array.isArray(x) && EX[x[0]]).map((x) => [x[0], Math.max(1, Math.min(6, Math.round(+x[1] || 1)))])}));
+    if (clean.length) SESS[k] = clean;
+  }
+}
+
+function saveTemplates() {
+  lsSet('gymlog-templates', SESS);
+  render();
+  if (db) db.doc('settings/templates').set(JSON.parse(JSON.stringify(SESS))).then(() => setSave('Templates saved ✓')).catch(() => setSave('Templates saved on this phone only', true));
+}
+
+function renderPicker(current) {
+  const box = el('div', {class: 'picker'});
+  const filt = el('input', {type: 'search', placeholder: 'Filter exercises', 'aria-label': 'Filter exercises'});
+  const list = el('div', {class: 'swaps'});
+  const choose = (k) => {
+    const T = SESS[tplOpen];
+    if (pickFor.add) T[pickFor.bi].x.push([k, 2]); else T[pickFor.bi].x[pickFor.xi][0] = k;
+    pickFor = null;
+    saveTemplates();
+  };
+  const fill = () => {
+    list.replaceChildren();
+    const q = filt.value.trim().toLowerCase();
+    const ok = (k) => EX[k] && k !== current && (pickAll || !RESTRICT.has(k));
+    const first = current ? (ALT[current] || []).filter(([k]) => ok(k)) : [];
+    const seen = new Set(first.map(([k]) => k));
+    const rest = Object.keys(EX).filter((k) => ok(k) && !seen.has(k)).sort((a, b) => EX[a].name.localeCompare(EX[b].name)).map((k) => [k, EX[k].note || '']);
+    for (const [k, why] of [...first, ...rest]) {
+      if (q && !EX[k].name.toLowerCase().includes(q)) continue;
+      list.append(el('button', {type: 'button', onclick: () => choose(k)}, el('b', {text: EX[k].name}), el('span', {text: why})));
+    }
+  };
+  filt.addEventListener('input', fill);
+  fill();
+  box.append(filt, list, el('div', {class: 'tools'},
+    el('button', {type: 'button', text: pickAll ? 'Hide restricted' : 'Show all exercises', onclick: () => { pickAll = !pickAll; render(); }}),
+    el('button', {type: 'button', text: 'Cancel', onclick: () => { pickFor = null; render(); }})));
+  return box;
+}
+
+function renderTemplates() {
+  const box = el('section', {class: 'gear'}, el('h2', {text: 'Session templates'}));
+  const tabs = el('div', {class: 'pchips'});
+  for (const k of Object.keys(SESS)) tabs.append(el('button', {type: 'button', 'aria-pressed': String(k === tplOpen), text: k, onclick: () => { tplOpen = k; pickFor = null; render(); }}));
+  box.append(tabs);
+  const T = SESS[tplOpen];
+  T.forEach((b, bi) => {
+    const blk = el('div', {class: 'tblk'});
+    const name = el('input', {type: 'text', value: b.l, 'aria-label': 'Block name'});
+    name.addEventListener('change', () => { b.l = name.value.trim() || 'Block'; saveTemplates(); });
+    blk.append(el('div', {class: 'trow'}, name,
+      el('button', {type: 'button', 'aria-label': 'Move ' + b.l + ' up', text: '↑', disabled: bi === 0, onclick: () => { [T[bi - 1], T[bi]] = [T[bi], T[bi - 1]]; pickFor = null; saveTemplates(); }}),
+      el('button', {type: 'button', 'aria-label': 'Remove ' + b.l, text: '✕', onclick: () => { T.splice(bi, 1); pickFor = null; saveTemplates(); }})));
+    blk.append(el('div', {class: 'trow'}, el('span', {class: 'meta', text: 'Rest after each round'}),
+      stepper(b.r, 's', () => { b.r = Math.max(0, b.r - 15); saveTemplates(); }, () => { b.r += 15; saveTemplates(); }, (v) => { b.r = Math.max(0, Math.round(v || 0)); saveTemplates(); }, 'numeric')));
+    b.x.forEach((x, xi) => {
+      const k = x[0];
+      blk.append(el('div', {class: 'trow'}, el('span', {class: 'tname', text: EX[k] ? EX[k].name : k}),
+        stepper(x[1], 'sets', () => { x[1] = Math.max(1, x[1] - 1); saveTemplates(); }, () => { x[1] = Math.min(6, x[1] + 1); saveTemplates(); }, (v) => { x[1] = Math.max(1, Math.min(6, Math.round(v || 1))); saveTemplates(); }, 'numeric'),
+        el('button', {type: 'button', text: 'Change', onclick: () => { pickFor = {bi, xi}; render(); }}),
+        el('button', {type: 'button', 'aria-label': 'Remove ' + (EX[k] ? EX[k].name : k), text: '✕', onclick: () => { b.x.splice(xi, 1); pickFor = null; saveTemplates(); }})));
+      if (pickFor && pickFor.bi === bi && pickFor.xi === xi && !pickFor.add) blk.append(renderPicker(k));
+    });
+    blk.append(el('button', {type: 'button', class: 'addset', text: '+ Add an exercise to ' + b.l, onclick: () => { pickFor = {bi, add: true}; render(); }}));
+    if (pickFor && pickFor.bi === bi && pickFor.add) blk.append(renderPicker(null));
+    box.append(blk);
+  });
+  box.append(el('div', {class: 'tools'},
+    el('button', {type: 'button', text: '+ Add a block', onclick: () => { T.push({l: 'Block ' + (T.length + 1), r: 60, x: []}); pickFor = {bi: T.length - 1, add: true}; saveTemplates(); }}),
+    el('button', {type: 'button', text: 'Reset ' + tplOpen + ' to the plan', onclick: () => { SESS[tplOpen] = JSON.parse(JSON.stringify(DEFAULT_SESS[tplOpen])); pickFor = null; saveTemplates(); }})));
+  box.append(el('div', {class: 'meta', text: 'Changes apply to the session tabs at once. Overhead dumbbell presses, bench dips, good mornings and hanging knee raises stay out of the list unless you show all.'}));
+  return box;
+}
+
+function renderBands() {
+  const box = el('section', {class: 'gear'}, el('h2', {text: 'Bands'}));
+  const inp = el('input', {type: 'text', value: bands.join(', '), 'aria-label': 'Bands, separated by commas'});
+  inp.addEventListener('change', () => {
+    const v = inp.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
+    if (!v.length) return;
+    bands = v;
+    render();
+    if (db) db.doc('settings/bands').set(v).then(() => setSave('Bands saved ✓')).catch(() => setSave('Bands saved on this phone only', true));
+  });
+  box.append(el('div', {class: 'meta', text: 'The bands you choose from when logging band-assisted sets, separated by commas.'}), inp);
+  const f = el('input', {type: 'text', inputmode: 'numeric', value: ftp == null ? '' : String(ftp), placeholder: 'e.g. 220', 'aria-label': 'FTP in watts'});
+  f.addEventListener('change', () => {
+    const v = Math.round(parseFloat(f.value));
+    if (!(v > 50 && v < 600)) return;
+    ftp = v;
+    if (db) db.doc('settings/ftp').set(v).then(() => setSave('FTP saved ✓')).catch(() => setSave('FTP not saved — retry when connected', true));
+  });
+  box.append(el('h2', {text: 'FTP'}), el('div', {class: 'meta', text: 'Watts. Ride zones in the weekly metrics use this; leave it empty to use the FTP Peloton has on file for each ride.'}), f);
+  return box;
+}
+
+function renderGear() {
+  const box = el('section', {class: 'gear'}, el('h2', {text: 'Bar and plates'}));
+  const row = (label, val, minus, plus) => el('div', {class: 'prow'}, el('span', {text: label}), el('div', {class: 'step'}, el('button', {type: 'button', 'aria-label': 'Less ' + label, text: '−', onclick: minus}), el('input', {type: 'text', readonly: true, value: String(val), 'aria-label': label}), el('button', {type: 'button', 'aria-label': 'More ' + label, text: '+', onclick: plus})));
+  const bars = [15, 25, 35, 45];
+  box.append(row('Bar weight (lb)', gym.bar, () => { gym.bar = listStep(bars, gym.bar, -1); saveGym(); }, () => { gym.bar = listStep(bars, gym.bar, 1); saveGym(); }));
+  for (const sz of SIZES) box.append(row(sz + ' lb plates (pairs)', gym.pairs[sz] || 0, () => { gym.pairs[sz] = Math.max(0, (gym.pairs[sz] || 0) - 1); saveGym(); }, () => { gym.pairs[sz] = Math.min(4, (gym.pairs[sz] || 0) + 1); saveGym(); }));
+  box.append(el('div', {class: 'loads', text: 'Barbell loads you can make: ' + BARW.join(', ') + ' lb'}));
+  return box;
+}
+async function saveGym() {
+  rebuildLoads();
+  lsSet('gymlog-gear', gym);
+  ui = {};
+  render();
+  if (db) { try { await db.doc('settings/gym').set(JSON.parse(JSON.stringify(gym))); setSave('Saved ✓'); } catch (e) { setSave('Plates saved on this phone only', true); } }
+}
+
+const e1 = (w, r) => w * (1 + r / 30);
+function seriesFor(ex) {
+  const pts = (history[ex] || []).filter((p) => p.w > 0 && p.r > 0).map((p) => ({d: p.d, w: p.w, r: p.r, src: 'fitbod'}));
+  for (const wk of workouts) {
+    const ss = (wk.sets || []).filter((s) => s.ex === ex && s.w > 0 && s.reps > 0);
+    if (!ss.length) continue;
+    const best = ss.reduce((a, b) => (e1(b.w, b.reps) > e1(a.w, a.reps) ? b : a));
+    pts.push({d: wk.date, w: best.w, r: best.reps, src: 'log'});
+  }
+  return pts.sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+function renderProgress() {
+  const box = el('section', {class: 'gear'}, el('h2', {text: 'Progress'}));
+  const keys = Object.keys(EX).filter((k) => hasW(EX[k]) && seriesFor(k).length);
+  if (!keys.length) { box.append(el('p', {class: 'empty', text: 'No weighted lifts logged yet.'})); return box; }
+  if (!keys.includes(progEx)) progEx = keys[0];
+  const chips = el('div', {class: 'pchips'});
+  for (const k of keys) chips.append(el('button', {type: 'button', 'aria-pressed': String(k === progEx), text: EX[k].name, onclick: () => { progEx = k; render(); }}));
+  box.append(chips);
+  const pts = seriesFor(progEx);
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = Math.max(280, Math.min(600, main.clientWidth - 30)), H = 190, m = {t: 18, r: 12, b: 22, l: 36};
+  const xs = pts.map((p) => Date.parse(p.d + 'T12:00:00'));
+  const ys = pts.map((p) => e1(p.w, p.r));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 864e5);
+  const lo = Math.floor(Math.min(...ys) * 0.9 / 5) * 5, hi = Math.ceil(Math.max(...ys) * 1.05 / 5) * 5;
+  const X = (t) => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
+  const Y = (v) => H - m.b - (v - lo) / Math.max(1, hi - lo) * (H - m.t - m.b);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Estimated one-rep max over time for ' + EX[progEx].name);
+  const mk = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text != null) n.textContent = text; svg.appendChild(n); return n; };
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3; mk('line', {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'currentColor', 'stroke-opacity': '0.12'}); mk('text', {x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': '12', fill: 'currentColor', 'fill-opacity': '0.6'}, String(Math.round(v))); }
+  mk('polyline', {points: pts.map((p, i) => X(xs[i]) + ',' + Y(ys[i])).join(' '), fill: 'none', stroke: 'currentColor', 'stroke-opacity': '0.35', 'stroke-width': '2'});
+  pts.forEach((p, i) => mk('circle', {cx: X(xs[i]), cy: Y(ys[i]), r: p.src === 'log' ? 5 : 3.5, fill: p.src === 'log' ? 'var(--red)' : 'currentColor', 'fill-opacity': p.src === 'log' ? '1' : '0.55'}));
+  const fmtM = (t) => new Date(t).toLocaleDateString(undefined, {month: 'short', year: '2-digit'});
+  mk('text', {x: m.l, y: H - 4, 'font-size': '12', fill: 'currentColor', 'fill-opacity': '0.6'}, fmtM(x0));
+  mk('text', {x: W - m.r, y: H - 4, 'text-anchor': 'end', 'font-size': '12', fill: 'currentColor', 'fill-opacity': '0.6'}, fmtM(x1));
+  box.append(el('div', {class: 'chart'}, svg));
+  const best = pts.reduce((a, b) => (e1(b.w, b.r) > e1(a.w, a.r) ? b : a));
+  const last = pts[pts.length - 1];
+  box.append(el('div', {class: 'meta'}, 'Estimated 1-rep max from your best set each week or session. ', el('b', {text: 'Latest ' + Math.round(e1(last.w, last.r)) + ' (' + fmtW(last.w) + ' × ' + last.r + ', ' + fmtDate(last.d) + ')'}), ' · best ' + Math.round(e1(best.w, best.r)) + ' (' + fmtW(best.w) + ' × ' + best.r + ', ' + fmtDate(best.d) + '). Small grey dots are Fitbod weeks; red dots are sessions logged here. Sets above 12 reps overstate it.'));
+  return box;
+}
+
+function renderHistory() {
+  main.append(renderProgress());
+  const tools = el('div', {class: 'tools'});
+  tools.append(el('button', {type: 'button', text: 'Download CSV', onclick: downloadCsv}));
+  tools.append(el('button', {type: 'button', text: 'Copy CSV', onclick: async (e) => { try { await navigator.clipboard.writeText(toCsv()); e.target.textContent = 'Copied ✓'; } catch (err) { e.target.textContent = 'Copy blocked'; } }}));
+  main.append(tools);
+  const list = workouts.filter((w) => (w.sets || []).length);
+  if (!list.length) main.append(el('p', {class: 'empty', text: 'No sessions logged here yet. Your Fitbod history shows as "Last in Fitbod" on each lift until you log it here.'}));
+  for (const w of list.slice(0, 30)) {
+    const row = el('div', {class: 'hrow'});
+    row.append(el('div', {class: 'h'}, el('span', {text: fmtDate(w.date) + ' · ' + w.session}), el('span', {text: (w.sets || []).length + ' sets'})));
+    const ul = el('ul');
+    const byEx = new Map();
+    for (const s of w.sets) { if (!byEx.has(s.ex)) byEx.set(s.ex, []); byEx.get(s.ex).push(s); }
+    for (const [ex, ss] of byEx) ul.append(el('li', {text: (EX[ex] ? EX[ex].name : ex) + ': ' + ss.sort((a, b) => a.n - b.n).map((s) => (s.w ? fmtW(s.w) + '×' : '') + (s.sec ? s.sec + 's' : s.reps)).join(', ')}));
+    row.append(ul);
+    if (w.note) row.append(el('div', {class: 'meta', text: w.note}));
+    main.append(row);
+  }
+  main.append(renderTemplates());
+  main.append(renderGear());
+  main.append(renderBands());
+  main.append(el('p', {class: 'meta'}, el('a', {href: 'status.html', text: 'Forge status: syncs, exports, recent rides'}), TL.pending() ? ' · ' + TL.pending() + ' session(s) waiting to upload' : ''));
+}
+
+function toCsv() {
+  const q = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = ['date,session,exercise_key,exercise,set,weight_lb,reps,seconds,reps_in_reserve,band,pain_site,pain_score,logged_at'];
+  for (const w of workouts.slice().reverse()) for (const s of (w.sets || []).slice().sort((a, b) => (a.t < b.t ? -1 : 1))) lines.push([w.date, w.session, s.ex, EX[s.ex] ? EX[s.ex].name : s.ex, s.n, s.w, s.reps, s.sec, s.rir, s.band, s.pain && s.pain.site, s.pain && s.pain.score, s.t].map(q).join(','));
+  return lines.join('\n');
+}
+function downloadCsv(e) {
+  try {
+    const a = el('a', {href: URL.createObjectURL(new Blob([toCsv()], {type: 'text/csv'})), download: 'gym-log-' + localDate() + '.csv'});
+    document.body.append(a); a.click(); a.remove();
+  } catch (err) { e.target.textContent = 'Download failed — use Copy CSV'; }
+}
+
+// ---- session switching ----
+function openSession(s) {
+  session = s;
+  view = 'log';
+  ui = {};
+  for (const k of Object.keys(swapOpen)) delete swapOpen[k];
+  const id = today + '-' + s;
+  const existing = workouts.find((w) => w.id === id);
+  const draft = lsGet('gymlog-draft');
+  if (existing) cur = JSON.parse(JSON.stringify(existing));
+  else if (draft && draft.id === id) cur = draft;
+  else cur = {id, date: today, session: s, startedAt: new Date().toISOString(), finishedAt: null, sets: [], note: ''};
+  if (draft && draft.id === id && existing && draft.updatedAt > (existing.updatedAt || '')) { cur = draft; queueSave(); }
+  render();
+  window.scrollTo({top: 0});
+}
+document.querySelectorAll('.tabs [data-s]').forEach((b) => b.addEventListener('click', () => openSession(b.dataset.s)));
+document.getElementById('histBtn').addEventListener('click', () => { view = view === 'hist' ? 'log' : 'hist'; render(); window.scrollTo({top: 0}); });
+document.getElementById('today').textContent = fmtDate(today);
+
+// ---- load ----
+async function load() {
+  const lg = lsGet('gymlog-gear'); if (lg && lg.bar) { gym = lg; rebuildLoads(); }
+  const lt = lsGet('gymlog-templates'); if (lt) applyTemplates(lt);
+  const timeout = new Promise((res) => setTimeout(() => res('timeout'), 10000));
+  try {
+    const got = await Promise.race([claude.use('db'), timeout]);
+    db = got === 'timeout' ? null : got;
+  } catch (e) { db = null; }
+  if (db) {
+    try {
+      const [ws, bs, gs, hs, ts, bd, ft] = await Promise.race([Promise.all([db.collection('workouts').orderBy('date', 'desc').limit(80).get(), db.collection('baseline').get(), db.doc('settings/gym').get(), db.collection('history').get(), db.doc('settings/templates').get(), db.doc('settings/bands').get(), db.doc('settings/ftp').get()]), timeout.then(() => { throw new Error('timeout'); })]);
+      if (ft && ft.exists && +ft.data() > 0) ftp = +ft.data();
+      if (ts && ts.exists) applyTemplates(ts.data());
+      if (bd && bd.exists && Array.isArray(bd.data()) && bd.data().length) bands = bd.data();
+      for (const d of hs.docs) { const v = d.data(); if (v && Array.isArray(v.points)) history[d.id] = v.points; }
+      if (gs && gs.exists) { const g = gs.data(); if (g && g.bar) { gym = {bar: g.bar, pairs: Object.assign({}, gym.pairs, g.pairs || {})}; rebuildLoads(); } }
+      workouts = ws.docs.map((d) => ({id: d.id, ...d.data()}));
+      for (const d of bs.docs) baseline[d.id] = d.data();
+      setSave('Connected ✓');
+    } catch (e) { setSave('Could not load history — logging on this phone', true); }
+  } else setSave('Not connected — logging on this phone only', true);
+  openSession(defaultSession());
+  if (lsGet('gymlog-draft') && db) { const dr = lsGet('gymlog-draft'); const ex = workouts.find((w) => w.id === dr.id); if (!ex || (dr.updatedAt || '') > (ex.updatedAt || '')) { if (dr.id === cur.id) { cur = dr; dirty = true; flush(); } } }
+}
+load();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>

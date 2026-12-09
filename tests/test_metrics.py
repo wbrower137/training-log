@@ -1,0 +1,66 @@
+"""Metrics tests: zone detection on a synthetic 4x4 ride, weekly roll-up and the minimum-week rule."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from forge import db, metrics, server, sync_peloton
+
+
+def four_by_four():
+    """10 min at 140 W, 4 x (4 min at 240 W, 3 min at 120 W), 5 min at 140 W: 2,640 s."""
+    p = [140.0] * 600
+    for _ in range(4):
+        p += [240.0] * 240 + [120.0] * 180
+    p += [140.0] * 300
+    return p
+
+
+def ride(conn, wid, day, ftp, power):
+    w = {"id": wid, "start_time": 1765300000, "end_time": 1765300000 + len(power), "fitness_discipline": "cycling",
+         "ftp_info": {"ftp": ftp}, "ride": {"title": "4x4"}}
+    g = {"seconds_since_pedaling_start": list(range(len(power))), "metrics": [{"slug": "output", "values": power}],
+         "segment_list": []}
+    sync_peloton.store_workout(conn, w, g)
+    conn.execute("UPDATE peloton_workouts SET local_date = ? WHERE id = ?", (day, wid))
+    conn.commit()
+
+
+class MetricsTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = db.connect(Path(tempfile.mkdtemp()) / "t.sqlite3")
+
+    def test_zone_seconds_on_a_4x4(self):
+        vo2, z2 = metrics.ride_zones(list(enumerate(four_by_four())), 220)
+        self.assertTrue(820 <= vo2 <= 900, vo2)    # four 4-minute efforts; 30 s smoothing trims ~25 s from each
+        self.assertTrue(850 <= z2 <= 1000, z2)     # warm-up and cool-down at 64% FTP, plus the ramps between
+        self.assertEqual(metrics.ride_zones(list(enumerate(four_by_four())), 300)[0], 0)  # higher FTP: no efforts
+
+    def test_ftp_setting_overrides_peloton(self):
+        ride(self.conn, "r1", "2026-12-09", 300, four_by_four())
+        self.assertEqual(metrics.rides(self.conn)[0]["vo2_session"], 0)  # Peloton's FTP of 300 is out of date
+        server.put_setting(self.conn, "ftp", 220)
+        r = metrics.rides(self.conn)[0]
+        self.assertEqual((r["ftp_used"], r["vo2_session"]), (220.0, 1))
+
+    def test_minimum_week(self):
+        server.put_setting(self.conn, "ftp", 220)
+        ride(self.conn, "r1", "2026-12-09", 220, four_by_four())
+        for sid, day in (("2026-12-08-A", "2026-12-08"), ("2026-12-10-B", "2026-12-10")):
+            server.save_session(self.conn, sid, {
+                "date": day, "session": "A", "updatedAt": day + "T12:00:00Z",
+                "warm": ["McGill curl-up · 3 × 10 s holds", "Side plank · 3 × 10 s / side", "Bird dog · 3 × 10 s / side"],
+                "sets": [{"ex": "squat", "n": 1, "w": 95, "reps": 8, "pain": {"site": "low_back", "score": 1}},
+                         {"ex": "squat", "n": 2, "w": 95, "reps": 12}, {"ex": "curl", "n": 1, "w": 25, "reps": 8}]})
+        rows = metrics.weekly(self.conn, "2026-12-20")
+        wk = rows[0]
+        self.assertEqual(wk["week"], "2026-12-07")
+        self.assertEqual((wk["strength_sessions"], wk["big3_sessions"], wk["hard_sets"]), (2, 2, 6))
+        self.assertEqual((wk["sets_legs"], wk["sets_arms"]), (4, 2))
+        self.assertEqual(wk["e1rm_squat"], 120.3)   # 95 x 8; the 12-rep set is past the 10-rep cap
+        self.assertEqual(wk["pain_low_back"], 2)
+        self.assertEqual((wk["rides"], wk["vo2_sessions"], wk["minimum_week"], wk["full_week"]), (1, 1, 1, 0))
+        self.assertEqual([r["week"] for r in rows], ["2026-12-07", "2026-12-14"])  # empty week filled in
+
+
+if __name__ == "__main__":
+    unittest.main()

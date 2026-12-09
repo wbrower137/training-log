@@ -1,0 +1,96 @@
+"""Stage 2 tests: Fitbod import, settings, baseline and history endpoints."""
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from forge import db, import_fitbod, server
+
+CSV = """Date,Exercise,Reps,Weight(kg),Duration(s),Distance(m),Incline,Resistance,isWarmup,Note,multiplier
+2026-12-06 17:22:45 +0000,Loop Band Pull Up, 8,0.0,0.0,0.0,0.0,0.0,false,, 0.0
+2026-12-06 17:22:45 +0000,Back Squat, 6,34.019,0.0,0.0,0.0,0.0,true,, 1.0
+2026-12-06 17:22:45 +0000,Back Squat, 8,43.091,0.0,0.0,0.0,0.0,false,, 1.0
+2026-12-06 17:22:45 +0000,Back Squat, 6,43.091,0.0,0.0,0.0,0.0,false,, 1.0
+2026-12-06 17:22:45 +0000,Plank, 0,0.0,60.0,0.0,0.0,0.0,false,, 0.0
+2026-12-06 17:22:45 +0000,Dumbbell Row, 5,23.8136,0.0,0.0,0.0,0.0,false,, 2.0
+2026-12-07 02:30:00 +0000,Cycling - Stationary, 0,0.0,2700.0,24602.2,0.0,0.0,false,, 0.0
+2026-11-29 21:32:54 +0000,Back Squat, 10,34.019,0.0,0.0,0.0,0.0,false,, 1.0
+2026-11-29 21:32:54 +0000,Some New Thing, 12,4.536,0.0,0.0,0.0,0.0,false,, 2.0
+"""
+
+
+class ImportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "x.csv").write_text(CSV)
+        self.conn = db.connect(self.tmp / "t.sqlite3")
+        self.sessions = import_fitbod.parse(self.tmp / "x.csv")
+        import_fitbod.load(self.conn, self.sessions, {"fitbod-2026-12-06T172245Z|pullup": "blue/medium"})
+
+    def test_sessions_sets_and_units(self):
+        self.assertEqual(sorted(self.sessions), ["fitbod-2026-11-29T213254Z", "fitbod-2026-12-06T172245Z"])  # cardio skipped
+        rows = {(r["exercise"], r["set_no"]): dict(r) for r in self.conn.execute(
+            "SELECT * FROM strength_sets WHERE session_id = 'fitbod-2026-12-06T172245Z'")}
+        self.assertEqual(rows[("squat", 1)]["weight_lb"], 75.0)
+        self.assertEqual(rows[("squat", 1)]["is_warmup"], 1)
+        self.assertEqual(rows[("squat", 2)]["weight_lb"], 95.0)
+        self.assertEqual(rows[("dbrow", 1)]["weight_lb"], 52.5)
+        self.assertEqual((rows[("fb_plank", 1)]["seconds"], rows[("fb_plank", 1)]["reps"]), (60, None))
+        self.assertEqual(rows[("pullup", 1)]["assist"], "blue/medium")
+        self.assertEqual(self.conn.execute("SELECT date FROM strength_sessions WHERE id='fitbod-2026-11-29T213254Z'")
+                         .fetchone()[0], "2026-11-29")
+
+    def test_reimport_replaces(self):
+        import_fitbod.load(self.conn, import_fitbod.parse(self.tmp / "x.csv"))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM strength_sessions").fetchone()[0], 2)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM strength_sets").fetchone()[0], 8)
+
+    def test_baseline_and_history(self):
+        b = server.baseline(self.conn)
+        self.assertEqual(b["squat"], {"w": 95.0, "reps": 8, "sec": None, "date": "2026-12-06"})  # warm-up excluded
+        h = server.history(self.conn, "fitbod")
+        self.assertEqual(h["squat"], [{"d": "2026-11-29", "w": 75.0, "r": 10}, {"d": "2026-12-06", "w": 95.0, "r": 8}])
+        self.assertIn("fb_some_new_thing", h)
+
+
+class SettingsApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.httpd, _ = server.serve(self.tmp / "t.sqlite3", bind="127.0.0.1", port=0, start_jobs=False)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def req(self, method, path, body=None):
+        r = urllib.request.Request(self.base + path, method=method, data=json.dumps(body).encode() if body is not None
+                                   else None, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(r) as resp:
+                return resp.status, json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_settings_round_trip(self):
+        self.assertEqual(self.req("GET", "/api/settings/gym")[1]["exists"], False)
+        self.assertEqual(self.req("PUT", "/api/settings/gym", {"bar": 45, "pairs": {"5": 1}})[0], 200)
+        self.assertEqual(self.req("GET", "/api/settings/gym")[1]["value"], {"bar": 45, "pairs": {"5": 1}})
+        self.assertEqual(self.req("PUT", "/api/settings/secrets", {"x": 1})[0], 400)
+
+    def test_session_keeps_band_and_extra_sets(self):
+        doc = {"date": "2026-12-10", "session": "A", "updatedAt": "2026-12-10T12:00:00Z", "extraSets": {"curl": 1},
+               "sets": [{"ex": "pullup", "n": 1, "reps": 8, "band": "blue/medium", "rir": 2}]}
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-10-A", doc)[1]["status"], "saved")
+        s = self.req("GET", "/api/strength/sessions?source=log&limit=5")[1][0]
+        self.assertEqual(s["sets"][0]["assist"], "blue/medium")
+        self.assertEqual(s["app_state"], {"extraSets": {"curl": 1}})
+        self.assertEqual(self.req("GET", "/api/strength/sessions?source=fitbod")[1], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

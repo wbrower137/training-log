@@ -9,16 +9,17 @@ files, so a commit happens only when something actually changed.
 import argparse
 import csv
 import io
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-from . import config, db
+from . import config, db, metrics
 
 SESSION_COLS = ["id", "date", "template", "started_at", "finished_at", "updated_at", "warmup", "swaps", "note", "source"]
 SET_COLS = ["date", "session_id", "template", "exercise", "planned_exercise", "set_no", "weight_lb", "reps", "seconds",
-            "rir", "pain_site", "pain_score", "is_warmup", "logged_at", "source"]
+            "rir", "pain_site", "pain_score", "assist", "is_warmup", "logged_at", "source"]
 WORKOUT_COLS = ["id", "local_date", "start_time", "end_time", "discipline", "title", "instructor", "duration_s", "ftp",
                 "avg_power", "max_power", "work_kj", "avg_cadence", "avg_resistance", "avg_hr", "max_hr",
                 "best_60s_w", "best_180s_w", "best_300s_w", "best_1200s_w", "calories", "distance_mi", "n_samples"]
@@ -59,7 +60,7 @@ def write_files(conn, repo: Path) -> int:
     changed += _write_if_changed(repo / "strength" / "sessions.csv", _csv(SESSION_COLS, sessions))
     sets = conn.execute(
         "SELECT s.date, x.session_id, s.template, x.exercise, x.planned_exercise, x.set_no, x.weight_lb, x.reps, "
-        "x.seconds, x.rir, x.pain_site, x.pain_score, x.is_warmup, x.logged_at, s.source "
+        "x.seconds, x.rir, x.pain_site, x.pain_score, x.assist, x.is_warmup, x.logged_at, s.source "
         "FROM strength_sets x JOIN strength_sessions s ON s.id = x.session_id "
         "ORDER BY s.date, x.session_id, x.logged_at, x.exercise, x.set_no"
     ).fetchall()
@@ -74,6 +75,15 @@ def write_files(conn, repo: Path) -> int:
         day = w["local_date"] or "unknown"
         path = repo / "cardio" / "streams" / day[:4] / f"{day}_{w['id'][:8]}.csv"
         changed += _write_if_changed(path, _csv(SAMPLE_COLS, rows))
+    weeks = metrics.weekly(conn)
+    if weeks:
+        changed += _write_if_changed(repo / "metrics" / "weekly.csv", _csv(list(weeks[0]), weeks))
+    ride_rows = metrics.rides(conn)
+    if ride_rows:
+        changed += _write_if_changed(repo / "metrics" / "rides.csv", _csv(list(ride_rows[0]), ride_rows))
+    for row in conn.execute("SELECT key, value FROM settings ORDER BY key"):
+        text = json.dumps(json.loads(row["value"]), indent=2, sort_keys=True) + "\n"
+        changed += _write_if_changed(repo / "settings" / f"{row['key']}.json", text)
     return changed
 
 

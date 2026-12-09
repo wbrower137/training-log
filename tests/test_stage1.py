@@ -243,7 +243,7 @@ class ExportTests(unittest.TestCase):
         self.assertIn("pushed", msg)
         sets = (self.repo / "strength" / "sets.csv").read_text().splitlines()
         self.assertEqual(len(sets), 3)
-        self.assertTrue(sets[1].startswith("2026-12-09,2026-12-09-A,A,squat,,1,95,6,,2,"))
+        self.assertTrue(sets[1].startswith("2026-12-09,2026-12-09-A,A,squat,,1,95,6,,2,"), sets[1])
         streams = list((self.repo / "cardio" / "streams").rglob("*.csv"))
         self.assertEqual(len(streams), 1)
         self.assertEqual(len(streams[0].read_text().splitlines()), 601)

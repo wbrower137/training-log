@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS strength_sessions (
   warmup      TEXT,                        -- JSON array of warm-up items ticked
   swaps       TEXT,                        -- JSON object {planned: used}
   note        TEXT,
+  app_state   TEXT,                        -- JSON the phone app keeps with the session (extra sets)
   source      TEXT NOT NULL DEFAULT 'log'  -- log | fitbod | gymlog
 );
 CREATE INDEX IF NOT EXISTS strength_sessions_date ON strength_sessions(date);
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS strength_sets (
   rir              REAL,                   -- reps in reserve
   pain_site        TEXT,                   -- body site, e.g. knee_left, low_back (see server.PAIN_SITES)
   pain_score       INTEGER,                -- 0-5
+  assist           TEXT,                   -- band used for assistance or resistance, e.g. blue/medium
   is_warmup        INTEGER NOT NULL DEFAULT 0,
   logged_at        TEXT,
   PRIMARY KEY (session_id, exercise, set_no)
@@ -92,6 +94,13 @@ CREATE TABLE IF NOT EXISTS peloton_raw (
   kind       TEXT NOT NULL,                -- workout | performance_graph
   body       BLOB NOT NULL,
   PRIMARY KEY (workout_id, kind)
+);
+
+-- Small JSON documents the phone app edits: gear (bar and plates), templates, bands.
+CREATE TABLE IF NOT EXISTS settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sync_runs (

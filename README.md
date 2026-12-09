@@ -17,11 +17,12 @@ Nothing here depends on a vendor at run time. The code runs on a home Linux serv
 
 | Stage | Contents | State |
 |---|---|---|
-| 1 | Store, Peloton puller (1-second samples, full-history backfill), CSV export to the private data repo, nightly snapshot, health pings, status page | Built; see [INSTALL.md](INSTALL.md) |
-| 2 | Phone logger: templates, exercise library with swaps and cues, offline-first sync, pain button, load suggestions | Next |
-| 3 | Metrics with written definitions, recomputed after each sync; review inputs | After stage 2 |
+| 1 | Store, Peloton puller (1-second samples, full-history backfill), CSV export to the private data repo, nightly snapshot, health pings | Built |
+| 2 | Phone logger: templates you can edit, exercise library with swaps and form cues, offline-first sync, pain button, band levels, load suggestions ([rules](docs/progression.md)); Fitbod history import | Built |
+| 3 | Weekly metrics with written [definitions](docs/metrics.md), exported after every change; [review](docs/review.md) inputs and format | Built |
+| Later | Oura activity | Not started |
 
-The data repository is separate and private; this repository holds code only and never contains training data.
+Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; this repository holds code only and never contains training data.
 
 ## Layout
 
@@ -29,11 +30,13 @@ The data repository is separate and private; this repository holds code only and
 |---|---|
 | `forge/schema.sql` | The store's tables |
 | `forge/server.py` | HTTP API for the phone, static files, background jobs |
-| `forge/peloton.py` | Peloton client (standard library only) |
-| `forge/sync_peloton.py` | Pulls completed workouts and their 1-second samples |
+| `forge/peloton.py`, `forge/sync_peloton.py` | Peloton client (standard library only) and the sync |
+| `forge/import_fitbod.py` | Fitbod CSV import |
+| `forge/metrics.py` | Weekly metrics |
 | `forge/export.py` | Deterministic CSV export, commit and push |
-| `app/` | What the phone loads |
-| `tests/` | `python3 -m unittest discover -s tests` (runs against a fake Peloton) |
+| `app/` | The phone logger (`index.html`, `store.js` for storage and the outbox, `progression.js` for load suggestions) and `status.html` |
+| `docs/` | Progression rules, metric definitions, review format |
+| `tests/` | `python3 -m unittest discover -s tests`; `node --test tests/progression.test.cjs`; `node tests/app_smoke.mjs` (needs `npm i --no-save jsdom`) |
 
 Runtime dependencies: Python's standard library, git and ssh. Nothing to `pip install`.
 

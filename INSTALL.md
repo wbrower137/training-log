@@ -75,6 +75,14 @@ docker compose up -d
 docker compose logs -f
 ```
 
+Then load your Fitbod history (safe to run again; it replaces rather than duplicates):
+
+```sh
+docker compose exec training-log python -m forge.import_fitbod \
+  /data/training-data/imports/fitbod/WorkoutExport-2026-12-09.csv \
+  --bands /data/training-data/imports/fitbod/band_levels.json
+```
+
 The first Peloton sync starts about 30 seconds after the container starts. It walks your whole Peloton history at 1-second resolution, which takes a few minutes. After that it checks every 30 minutes and only fetches completed workouts. Each new ride or uploaded session is exported to `training-data` and pushed within about a minute.
 
 ## 5. HTTPS over Tailscale
@@ -93,8 +101,11 @@ The app has no password of its own. The port is published on loopback only, so t
 
 On the iPhone:
 
-1. Open the address. Stage 1 shows a status page with store counts, last runs and recent rides.
-2. In the Tailscale app, go to your profile picture → **VPN On Demand** and add the `*.ts.net` hostname rule, so Tailscale switches on by itself when you open the page.
+1. Open the address in Safari, then **Share → Add to Home Screen**. The icon opens the logger full screen.
+2. In the Tailscale app, go to your profile picture → **VPN On Demand** and add the `*.ts.net` hostname rule, so Tailscale switches on by itself when you open the logger.
+3. In the logger, tap **More** and set your **FTP** near the bottom. Ride zones in the weekly metrics use it.
+
+The logger works with no connection. Every set is saved on the phone first and uploads when forge is reachable; **More** shows how many sessions are waiting. **More → Forge status** shows syncs, exports, the last 8 weeks and recent rides.
 
 ## 6. Backups (borgmatic)
 

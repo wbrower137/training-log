@@ -1,0 +1,38 @@
+# Metric definitions
+
+`forge/metrics.py` computes these after every export and writes `metrics/weekly.csv` and `metrics/rides.csv` to the data repo. They are recomputed from the store each time, so the same data always gives the same numbers. A definition changes only at a review, recorded in this file's history.
+
+Weeks run Monday to Sunday in local time. Weeks with no training appear as zeros, so gaps stay visible.
+
+## Strength (`weekly.csv`)
+
+| Column | Definition |
+|---|---|
+| `strength_sessions` | Sessions (logged here or imported from Fitbod) with at least one working set |
+| `big3_sessions` | Sessions whose warm-up ticks include McGill curl-up, side plank and bird dog |
+| `hard_sets` | Working sets (warm-ups excluded) |
+| `sets_<group>` | Working sets by group: legs, hinge, push, pull, arms, calves, core, hips, other. Library exercises have a fixed group; imported exercises are grouped by words in their Fitbod name (see `NAME_RULES`) |
+| `e1rm_<lift>` | Best estimated one-rep max that week for back squat, bench, RDL, dumbbell row, landmine press, hip thrust: weight × (1 + reps / 30), sets of 10 reps or fewer only |
+| `pain_<site>` | Sets with pain logged at low back, left shoulder, right shoulder; `pain_other` for all other sites |
+| `stalled_lifts` | Main lifts trained in 3 or more of the last 6 weeks whose estimated max never rose above the first of those weeks |
+
+## Cardio
+
+`rides.csv` has one row per Peloton cycling workout; `weekly.csv` sums rides of 20 minutes or more.
+
+| Column | Definition |
+|---|---|
+| `ftp_used` | The FTP set in the app if there is one, otherwise the FTP Peloton had on file for that ride |
+| `vo2_s` | Seconds in efforts of 2 minutes or longer with 30-second average power at or above 106% of FTP. The smoothing trims roughly 25 seconds from each effort |
+| `z2_s` | Seconds with 30-second average power between 56% and 75% of FTP |
+| `vo2_session` | 1 if `vo2_s` is at least 8 minutes. A 4×4 at 107–114% of FTP gives about 14 minutes |
+| `rides`, `ride_min` | Rides of 20 minutes or more, and their minutes |
+| `vo2_sessions`, `vo2_min`, `z2_min` | Weekly sums of the above |
+| `best_180s_w`, `best_1200s_w` | Best 3-minute and 20-minute average power that week |
+
+## Weekly status
+
+| Column | Definition |
+|---|---|
+| `minimum_week` | At least 2 strength sessions and 1 VO2 session |
+| `full_week` | At least 3 strength sessions, 2 rides, and 1 VO2 session |
