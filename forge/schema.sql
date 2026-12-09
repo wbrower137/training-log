@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS strength_sets (
   reps             INTEGER,
   seconds          INTEGER,
   rir              REAL,                   -- reps in reserve
-  pain_site        TEXT,                   -- left_shoulder | right_shoulder | low_back | other
+  pain_site        TEXT,                   -- body site, e.g. knee_left, low_back (see server.PAIN_SITES)
   pain_score       INTEGER,                -- 0-5
   is_warmup        INTEGER NOT NULL DEFAULT 0,
   logged_at        TEXT,

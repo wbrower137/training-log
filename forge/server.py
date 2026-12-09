@@ -31,7 +31,8 @@ from . import config, db, export, sync_peloton
 
 ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-PAIN_SITES = {"left_shoulder", "right_shoulder", "low_back", "other"}
+PAIN_SITES = {"neck", "upper_back", "low_back", "other"} | {
+    f"{part}_{side}" for part in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle") for side in ("left", "right")}
 MAX_BODY = 1_000_000
 
 

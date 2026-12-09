@@ -198,7 +198,7 @@ class ApiTests(unittest.TestCase):
 
     def test_bad_input_is_rejected(self):
         bad = self.doc("2026-12-09T12:20:00Z")
-        bad["sets"][0]["pain"] = {"site": "elbow", "score": 2}
+        bad["sets"][0]["pain"] = {"site": "nose", "score": 2}
         self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-09-A", bad)[0], 400)
         self.assertEqual(self.req("PUT", "/api/strength/sessions/..%2Fx", self.doc("2026-12-09T12:20:00Z"))[0], 400)
         self.assertEqual(self.req("GET", "/api/strength/sessions?since=yesterday")[0], 400)
