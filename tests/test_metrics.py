@@ -51,6 +51,9 @@ class MetricsTests(unittest.TestCase):
                 "warm": ["McGill curl-up · 3 × 10 s holds", "Side plank · 3 × 10 s / side", "Bird dog · 3 × 10 s / side"],
                 "sets": [{"ex": "squat", "n": 1, "w": 95, "reps": 8, "pain": {"site": "low_back", "score": 1}},
                          {"ex": "squat", "n": 2, "w": 95, "reps": 12}, {"ex": "curl", "n": 1, "w": 25, "reps": 8}]})
+        # The same day also logged in Fitbod and imported: counted once.
+        server.save_session(self.conn, "fitbod-x", {"date": "2026-12-08", "session": "Fitbod", "source": "fitbod",
+                                                     "updatedAt": "2026-12-08T13:00:00Z", "sets": [{"ex": "squat", "n": 1, "w": 95, "reps": 8}]})
         rows = metrics.weekly(self.conn, "2026-12-20")
         wk = rows[0]
         self.assertEqual(wk["week"], "2026-12-07")

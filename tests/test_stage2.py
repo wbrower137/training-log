@@ -28,7 +28,7 @@ class ImportTests(unittest.TestCase):
         (self.tmp / "x.csv").write_text(CSV)
         self.conn = db.connect(self.tmp / "t.sqlite3")
         self.sessions = import_fitbod.parse(self.tmp / "x.csv")
-        import_fitbod.load(self.conn, self.sessions, {"fitbod-2026-12-06T172245Z|pullup": "blue/medium"})
+        import_fitbod.load(self.conn, self.sessions)
 
     def test_sessions_sets_and_units(self):
         self.assertEqual(sorted(self.sessions), ["fitbod-2026-11-29T213254Z", "fitbod-2026-12-06T172245Z"])  # cardio skipped
@@ -39,7 +39,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(rows[("squat", 2)]["weight_lb"], 95.0)
         self.assertEqual(rows[("dbrow", 1)]["weight_lb"], 52.5)
         self.assertEqual((rows[("fb_plank", 1)]["seconds"], rows[("fb_plank", 1)]["reps"]), (60, None))
-        self.assertEqual(rows[("pullup", 1)]["assist"], "blue/medium")
+        self.assertEqual(rows[("pullup", 1)]["assist"], "assisted")
         self.assertEqual(self.conn.execute("SELECT date FROM strength_sessions WHERE id='fitbod-2026-11-29T213254Z'")
                          .fetchone()[0], "2026-11-29")
 
@@ -84,10 +84,10 @@ class SettingsApiTests(unittest.TestCase):
 
     def test_session_keeps_band_and_extra_sets(self):
         doc = {"date": "2026-12-10", "session": "A", "updatedAt": "2026-12-10T12:00:00Z", "extraSets": {"curl": 1},
-               "sets": [{"ex": "pullup", "n": 1, "reps": 8, "band": "blue/medium", "rir": 2}]}
+               "sets": [{"ex": "pullup", "n": 1, "reps": 8, "band": "assisted", "rir": 2}]}
         self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-10-A", doc)[1]["status"], "saved")
         s = self.req("GET", "/api/strength/sessions?source=log&limit=5")[1][0]
-        self.assertEqual(s["sets"][0]["assist"], "blue/medium")
+        self.assertEqual(s["sets"][0]["assist"], "assisted")
         self.assertEqual(s["app_state"], {"extraSets": {"curl": 1}})
         self.assertEqual(self.req("GET", "/api/strength/sessions?source=fitbod")[1], [])
 

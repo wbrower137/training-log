@@ -79,9 +79,10 @@ Then load your Fitbod history (safe to run again; it replaces rather than duplic
 
 ```sh
 docker compose exec training-log python -m forge.import_fitbod \
-  /data/training-data/imports/fitbod/WorkoutExport-2026-12-09.csv \
-  --bands /data/training-data/imports/fitbod/band_levels.json
+  /data/training-data/imports/fitbod/WorkoutExport-2026-12-09.csv
 ```
+
+While you run Fitbod alongside the logger, you can export from Fitbod again later, save it under `data/training-data/imports/fitbod/`, and import the new file the same way. A day logged in both apps counts once in the metrics.
 
 The first Peloton sync starts about 30 seconds after the container starts. It walks your whole Peloton history at 1-second resolution, which takes a few minutes. After that it checks every 30 minutes and only fetches completed workouts. Each new ride or uploaded session is exported to `training-data` and pushed within about a minute.
 

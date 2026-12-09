@@ -302,7 +302,7 @@ const DEFAULT_SESS = JSON.parse(JSON.stringify(SESS));
 const RESTRICT = new Set(['ohp', 'dbpress', 'arnold', 'benchdip', 'ohext', 'goodmorning', 'hangknee', 'kneeraise']);
 const PAIN_SITES = [['low_back', 'Low back'], ['shoulder_left', 'L shoulder'], ['shoulder_right', 'R shoulder'], ['knee_left', 'L knee'], ['knee_right', 'R knee'], ['neck', 'Neck'], ['other', 'Other']];
 const siteLabel = (k) => (PAIN_SITES.find(([x]) => x === k) || [k, k])[1];
-let bands = ['blue/medium', 'none'];
+let bands = ['assisted', 'unassisted'];
 let ftp = null;
 let tplOpen = 'A';
 let pickFor = null;
@@ -699,17 +699,8 @@ function renderTemplates() {
 }
 
 function renderBands() {
-  const box = el('section', {class: 'gear'}, el('h2', {text: 'Bands'}));
-  const inp = el('input', {type: 'text', value: bands.join(', '), 'aria-label': 'Bands, separated by commas'});
-  inp.addEventListener('change', () => {
-    const v = inp.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
-    if (!v.length) return;
-    bands = v;
-    render();
-    if (db) db.doc('settings/bands').set(v).then(() => setSave('Bands saved ✓')).catch(() => setSave('Bands saved on this phone only', true));
-  });
-  box.append(el('div', {class: 'meta', text: 'The bands you choose from when logging band-assisted sets, separated by commas.'}), inp);
-  const f = el('input', {type: 'text', inputmode: 'numeric', value: ftp == null ? '' : String(ftp), placeholder: 'e.g. 220', 'aria-label': 'FTP in watts'});
+  const box = el('section', {class: 'gear'});
+  const f = el('input', {type: 'text', inputmode: 'numeric', value: ftp == null ? '' : String(ftp), placeholder: 'watts', 'aria-label': 'FTP in watts'});
   f.addEventListener('change', () => {
     const v = Math.round(parseFloat(f.value));
     if (!(v > 50 && v < 600)) return;
@@ -853,7 +844,6 @@ async function load() {
       const [ws, bs, gs, hs, ts, bd, ft] = await Promise.race([Promise.all([db.collection('workouts').orderBy('date', 'desc').limit(80).get(), db.collection('baseline').get(), db.doc('settings/gym').get(), db.collection('history').get(), db.doc('settings/templates').get(), db.doc('settings/bands').get(), db.doc('settings/ftp').get()]), timeout.then(() => { throw new Error('timeout'); })]);
       if (ft && ft.exists && +ft.data() > 0) ftp = +ft.data();
       if (ts && ts.exists) applyTemplates(ts.data());
-      if (bd && bd.exists && Array.isArray(bd.data()) && bd.data().length) bands = bd.data();
       for (const d of hs.docs) { const v = d.data(); if (v && Array.isArray(v.points)) history[d.id] = v.points; }
       if (gs && gs.exists) { const g = gs.data(); if (g && g.bar) { gym = {bar: g.bar, pairs: Object.assign({}, gym.pairs, g.pairs || {})}; rebuildLoads(); } }
       workouts = ws.docs.map((d) => ({id: d.id, ...d.data()}));

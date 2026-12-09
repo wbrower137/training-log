@@ -87,7 +87,8 @@ def parse(path):
                 "reps": reps if reps > 0 or not sec else None,
                 "seconds": int(round(sec)) if sec > 0 else None,
                 "is_warmup": 1 if str(row.get("isWarmup", "")).strip().lower() == "true" else 0,
-                "assist": "band" if "Band" in name and key in ("pullup", "chinup", "negpullup") else None,
+                # Pull-ups and chin-ups are always done with the same assistance.
+                "assist": "assisted" if key in ("pullup", "chinup") or (key == "negpullup" and "Band" in name) else None,
                 "fitbod_name": name,
             })
     return sessions

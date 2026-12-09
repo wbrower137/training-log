@@ -126,7 +126,11 @@ def weekly(conn, through=None):
                         "best_180s_w": None, "best_1200s_w": None}
         return weeks[k]
 
-    for s in conn.execute("SELECT id, date, warmup FROM strength_sessions ORDER BY date").fetchall():
+    # While Fitbod and this logger run side by side, a day logged in both counts once: this logger's copy.
+    logged_days = {r[0] for r in conn.execute("SELECT DISTINCT date FROM strength_sessions WHERE source = 'log'")}
+    for s in conn.execute("SELECT id, date, warmup, source FROM strength_sessions ORDER BY date").fetchall():
+        if s["source"] == "fitbod" and s["date"] in logged_days:
+            continue
         sets = conn.execute("SELECT exercise, weight_lb, reps, pain_site FROM strength_sets "
                             "WHERE session_id = ? AND is_warmup = 0", (s["id"],)).fetchall()
         if not sets:

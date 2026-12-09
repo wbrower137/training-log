@@ -8,7 +8,7 @@ Weeks run Monday to Sunday in local time. Weeks with no training appear as zeros
 
 | Column | Definition |
 |---|---|
-| `strength_sessions` | Sessions (logged here or imported from Fitbod) with at least one working set |
+| `strength_sessions` | Sessions (logged here or imported from Fitbod) with at least one working set. A day with both counts once, using this logger's copy |
 | `big3_sessions` | Sessions whose warm-up ticks include McGill curl-up, side plank and bird dog |
 | `hard_sets` | Working sets (warm-ups excluded) |
 | `sets_<group>` | Working sets by group: legs, hinge, push, pull, arms, calves, core, hips, other. Library exercises have a fixed group; imported exercises are grouped by words in their Fitbod name (see `NAME_RULES`) |
