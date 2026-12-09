@@ -1,0 +1,23 @@
+services:
+  training-log:
+    build:
+      context: .
+      args:
+        UID: ${TL_UID:-1000}
+        GID: ${TL_GID:-1000}
+    container_name: training-log
+    restart: unless-stopped
+    # Run as your own user so files in ./data stay yours. Set TL_UID/TL_GID in .env
+    # if `id -u` / `id -g` on forge are not 1000.
+    user: "${TL_UID:-1000}:${TL_GID:-1000}"
+    # Loopback only: Tailscale serve is the one way in.
+    ports:
+      - "127.0.0.1:8095:8095"
+    volumes:
+      - ./data:/data
+    environment:
+      TL_TZ: ${TL_TZ:-America/Chicago}
+      TL_SYNC_MINUTES: ${TL_SYNC_MINUTES:-30}
+      TL_BACKUP_HOUR: ${TL_BACKUP_HOUR:-1}
+      TL_HC_PELOTON: ${TL_HC_PELOTON:-}
+      TL_HC_EXPORT: ${TL_HC_EXPORT:-}

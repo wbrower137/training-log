@@ -1,0 +1,105 @@
+-- training-log store. One SQLite file; every table is plain enough to read
+-- with the sqlite3 command line or any analysis tool.
+
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+
+-- One row per strength session (a template run on a given day).
+CREATE TABLE IF NOT EXISTS strength_sessions (
+  id          TEXT PRIMARY KEY,            -- e.g. 2026-12-09-A
+  date        TEXT NOT NULL,               -- local date, YYYY-MM-DD
+  template    TEXT,                        -- A, B, Full, or the source's name
+  started_at  TEXT,                        -- ISO 8601 UTC
+  finished_at TEXT,
+  updated_at  TEXT NOT NULL,               -- last edit on the phone; newer wins
+  warmup      TEXT,                        -- JSON array of warm-up items ticked
+  swaps       TEXT,                        -- JSON object {planned: used}
+  note        TEXT,
+  source      TEXT NOT NULL DEFAULT 'log'  -- log | fitbod | gymlog
+);
+CREATE INDEX IF NOT EXISTS strength_sessions_date ON strength_sessions(date);
+
+-- One row per set. Weight is per side for dumbbells, total for barbells.
+CREATE TABLE IF NOT EXISTS strength_sets (
+  session_id       TEXT NOT NULL REFERENCES strength_sessions(id) ON DELETE CASCADE,
+  exercise         TEXT NOT NULL,          -- exercise key actually done
+  planned_exercise TEXT,                   -- template key when swapped
+  set_no           INTEGER NOT NULL,
+  weight_lb        REAL,
+  reps             INTEGER,
+  seconds          INTEGER,
+  rir              REAL,                   -- reps in reserve
+  pain_site        TEXT,                   -- left_shoulder | right_shoulder | low_back | other
+  pain_score       INTEGER,                -- 0-5
+  is_warmup        INTEGER NOT NULL DEFAULT 0,
+  logged_at        TEXT,
+  PRIMARY KEY (session_id, exercise, set_no)
+);
+CREATE INDEX IF NOT EXISTS strength_sets_exercise ON strength_sets(exercise);
+
+-- One row per completed Peloton workout (rides and anything else Peloton logs).
+CREATE TABLE IF NOT EXISTS peloton_workouts (
+  id             TEXT PRIMARY KEY,
+  start_time     INTEGER,                  -- unix seconds, UTC
+  end_time       INTEGER,
+  local_date     TEXT,
+  discipline     TEXT,                     -- cycling, strength, stretching, ...
+  title          TEXT,
+  instructor     TEXT,
+  ride_id        TEXT,
+  duration_s     INTEGER,
+  ftp            REAL,                     -- FTP Peloton had on file for this workout
+  avg_power      REAL,
+  max_power      REAL,
+  work_kj        REAL,
+  avg_cadence    REAL,
+  avg_resistance REAL,
+  avg_hr         REAL,
+  max_hr         REAL,
+  best_60s_w     REAL,
+  best_180s_w    REAL,
+  best_300s_w    REAL,
+  best_1200s_w   REAL,
+  calories       REAL,
+  distance_mi    REAL,
+  n_samples      INTEGER NOT NULL DEFAULT 0,
+  fetched_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS peloton_workouts_date ON peloton_workouts(local_date);
+
+-- 1-second samples. t is seconds since pedaling started.
+CREATE TABLE IF NOT EXISTS peloton_samples (
+  workout_id  TEXT NOT NULL REFERENCES peloton_workouts(id) ON DELETE CASCADE,
+  t           INTEGER NOT NULL,
+  power       REAL,
+  cadence     REAL,
+  resistance  REAL,
+  speed       REAL,
+  heart_rate  REAL,
+  segment     TEXT,
+  PRIMARY KEY (workout_id, t)
+) WITHOUT ROWID;
+
+-- Exactly what Peloton returned, zlib-compressed JSON, so the samples can be
+-- re-derived if the parser ever turns out to be wrong.
+CREATE TABLE IF NOT EXISTS peloton_raw (
+  workout_id TEXT NOT NULL,
+  kind       TEXT NOT NULL,                -- workout | performance_graph
+  body       BLOB NOT NULL,
+  PRIMARY KEY (workout_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id          INTEGER PRIMARY KEY,
+  source      TEXT NOT NULL,               -- peloton | export | backup
+  started_at  TEXT NOT NULL,
+  finished_at TEXT,
+  ok          INTEGER,
+  new_items   INTEGER,
+  message     TEXT
+);

@@ -1,0 +1,138 @@
+# Installing on forge
+
+About 20 minutes, all over SSH. Everything personal ends up in `~/training-log/data/`, which git ignores.
+
+## 0. Check Docker Compose
+
+```sh
+docker compose version
+```
+
+If that fails: `sudo apt install docker-compose-v2`.
+
+## 1. Get the code
+
+```sh
+cd ~
+git clone https://github.com/wbrower137/training-log.git
+cd training-log
+mkdir -p data/ssh
+id -u; id -g
+```
+
+If either number isn't 1000, create `.env` with `TL_UID=<uid>` and `TL_GID=<gid>` on separate lines.
+
+## 2. Give forge write access to the private data repo
+
+A deploy key works for that one repo only.
+
+```sh
+ssh-keygen -t ed25519 -N '' -C 'forge training-data' -f data/ssh/id_ed25519
+cat data/ssh/id_ed25519.pub
+```
+
+On GitHub: **training-data → Settings → Deploy keys → Add deploy key**. Paste the line, tick **Allow write access**, save. Then:
+
+```sh
+GIT_SSH_COMMAND='ssh -i data/ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=data/ssh/known_hosts -o StrictHostKeyChecking=accept-new' \
+  git clone git@github.com:wbrower137/training-data.git data/training-data
+```
+
+## 3. Peloton login
+
+Peloton has no public API, so the puller signs in the way Peloton's website does. A refresh token keeps your password off forge, so try that first.
+
+**Refresh token (preferred).** On a computer, sign in at members.onepeloton.com and open the browser's developer tools:
+
+- Chrome: View → Developer → Developer Tools.
+- Safari: turn on Settings → Advanced → Show features for web developers, then Develop → Show Web Inspector.
+
+Go to **Application** (Chrome) or **Storage** (Safari) → **Local Storage** → `https://members.onepeloton.com`. Find the key that starts with `@@auth0spajs@@`. Its value is JSON; copy the text of `body.refresh_token`.
+
+```sh
+(umask 077; printf '{"refresh_token": "%s"}\n' 'PASTE_TOKEN_HERE' > data/peloton_auth.json)
+```
+
+**Password (fallback, if Peloton still accepts it):**
+
+```sh
+(umask 077; printf '{"username": "%s", "password": "%s"}\n' 'you@example.com' 'PASSWORD' > data/peloton_auth.json)
+```
+
+Test the login:
+
+```sh
+docker compose build
+docker compose run --rm training-log python -m forge.sync_peloton --check
+```
+
+It should print `Logged in as <username>; Peloton reports N workouts.` The puller saves each new token Peloton sends back, so this is normally a one-time step.
+
+## 4. Start it
+
+```sh
+docker compose up -d
+docker compose logs -f
+```
+
+The first Peloton sync starts about 30 seconds after the container starts. It walks your whole Peloton history at 1-second resolution, which takes a few minutes. After that it checks every 30 minutes and only fetches completed workouts. Each new ride or uploaded session is exported to `training-data` and pushed within about a minute.
+
+## 5. HTTPS over Tailscale
+
+```sh
+tailscale serve status
+sudo tailscale serve --bg 8095
+```
+
+It prints the address, for example `https://forge.<your-tailnet>.ts.net/`.
+
+- If `serve status` showed something already at the root, use a different port: `sudo tailscale serve --bg --https=8443 8095`.
+- If it says HTTPS certificates aren't enabled, open the link it prints and turn them on (tailnet admin → DNS → HTTPS).
+
+The app has no password of its own. The port is published on loopback only, so the Tailscale address is the only way in, and only your tailnet devices can use it.
+
+On the iPhone:
+
+1. Open the address. Stage 1 shows a status page with store counts, last runs and recent rides.
+2. In the Tailscale app, go to your profile picture → **VPN On Demand** and add the `*.ts.net` hostname rule, so Tailscale switches on by itself when you open the page.
+
+## 6. Backups (borgmatic)
+
+At 01:00 each night the server writes a consistent copy of the database to `data/backup/training.sqlite3`. Copying the live database file mid-write can capture a half-written state, so back up the snapshot and exclude the live file. Add to your borgmatic config:
+
+```yaml
+source_directories:
+  - /home/<you>/training-log/data
+exclude_patterns:
+  - /home/<you>/training-log/data/training.sqlite3*
+```
+
+If borgmatic runs before 01:00, set `TL_BACKUP_HOUR` in `.env` to an earlier hour.
+
+## 7. Healthchecks.io (optional)
+
+Create two checks and put their ping URLs in `.env`, then run `docker compose up -d`:
+
+| `.env` line | Period | Grace | Pinged |
+|---|---|---|---|
+| `TL_HC_PELOTON=https://hc-ping.com/...` | 30 min | 3 h | after every Peloton sync; a failed login pings `/fail` |
+| `TL_HC_EXPORT=https://hc-ping.com/...` | 1 day | 6 h | after each export, and nightly even when nothing changed |
+
+## Updating
+
+```sh
+cd ~/training-log && git pull && docker compose up -d --build
+```
+
+## When the Peloton login stops working
+
+The status page and the Healthchecks alert will say `Peloton login failed`. Repeat step 3 with a fresh refresh token, then run `docker compose restart`. Nothing is lost: the next sync picks up every workout completed in the meantime.
+
+## Where your data goes
+
+| Location | What |
+|---|---|
+| `data/training.sqlite3` | The store: the source of truth |
+| `data/training-data/` | CSV export, pushed to the private GitHub repo with the deploy key |
+| `data/backup/training.sqlite3` | Nightly snapshot for Borg |
+| `data/peloton_auth.json`, `data/ssh/` | Credentials; mode 600, never leave forge except inside your encrypted Borg backup |

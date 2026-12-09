@@ -1,0 +1,131 @@
+"""Write the store out as CSV files in the private data repo, then commit and push.
+
+Output is deterministic: the same database always produces byte-identical
+files, so a commit happens only when something actually changed.
+
+  python -m forge.export            # export, commit, push
+  python -m forge.export --no-push  # export and commit only
+"""
+import argparse
+import csv
+import io
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from . import config, db
+
+SESSION_COLS = ["id", "date", "template", "started_at", "finished_at", "updated_at", "warmup", "swaps", "note", "source"]
+SET_COLS = ["date", "session_id", "template", "exercise", "planned_exercise", "set_no", "weight_lb", "reps", "seconds",
+            "rir", "pain_site", "pain_score", "is_warmup", "logged_at", "source"]
+WORKOUT_COLS = ["id", "local_date", "start_time", "end_time", "discipline", "title", "instructor", "duration_s", "ftp",
+                "avg_power", "max_power", "work_kj", "avg_cadence", "avg_resistance", "avg_hr", "max_hr",
+                "best_60s_w", "best_180s_w", "best_300s_w", "best_1200s_w", "calories", "distance_mi", "n_samples"]
+SAMPLE_COLS = ["t", "power", "cadence", "resistance", "speed", "heart_rate", "segment"]
+
+
+def _fmt(v):
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        return f"{v:.1f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v))
+    return str(v)
+
+
+def _csv(cols, rows):
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(cols)
+    for r in rows:
+        w.writerow([_fmt(r[c]) for c in cols])
+    return buf.getvalue()
+
+
+def _write_if_changed(path: Path, text: str) -> bool:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.read_text() == text:
+        return False
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+    return True
+
+
+def write_files(conn, repo: Path) -> int:
+    """Returns how many files changed."""
+    changed = 0
+    sessions = conn.execute(f"SELECT {', '.join(SESSION_COLS)} FROM strength_sessions ORDER BY date, id").fetchall()
+    changed += _write_if_changed(repo / "strength" / "sessions.csv", _csv(SESSION_COLS, sessions))
+    sets = conn.execute(
+        "SELECT s.date, x.session_id, s.template, x.exercise, x.planned_exercise, x.set_no, x.weight_lb, x.reps, "
+        "x.seconds, x.rir, x.pain_site, x.pain_score, x.is_warmup, x.logged_at, s.source "
+        "FROM strength_sets x JOIN strength_sessions s ON s.id = x.session_id "
+        "ORDER BY s.date, x.session_id, x.logged_at, x.exercise, x.set_no"
+    ).fetchall()
+    changed += _write_if_changed(repo / "strength" / "sets.csv", _csv(SET_COLS, sets))
+    workouts = conn.execute(f"SELECT {', '.join(WORKOUT_COLS)} FROM peloton_workouts ORDER BY start_time, id").fetchall()
+    changed += _write_if_changed(repo / "cardio" / "workouts.csv", _csv(WORKOUT_COLS, workouts))
+    for w in workouts:
+        if not w["n_samples"]:
+            continue
+        rows = conn.execute(f"SELECT {', '.join(SAMPLE_COLS)} FROM peloton_samples WHERE workout_id = ? ORDER BY t",
+                            (w["id"],)).fetchall()
+        day = w["local_date"] or "unknown"
+        path = repo / "cardio" / "streams" / day[:4] / f"{day}_{w['id'][:8]}.csv"
+        changed += _write_if_changed(path, _csv(SAMPLE_COLS, rows))
+    return changed
+
+
+def _git(repo: Path, *args, check=True):
+    env = dict(os.environ)
+    env.update({
+        "GIT_AUTHOR_NAME": "forge", "GIT_AUTHOR_EMAIL": "forge@localhost",
+        "GIT_COMMITTER_NAME": "forge", "GIT_COMMITTER_EMAIL": "forge@localhost",
+    })
+    if config.SSH_KEY.exists():
+        known = config.SSH_KEY.parent / "known_hosts"
+        env["GIT_SSH_COMMAND"] = (f"ssh -i {config.SSH_KEY} -o IdentitiesOnly=yes "
+                                  f"-o UserKnownHostsFile={known} -o StrictHostKeyChecking=accept-new")
+    return subprocess.run(["git", "-C", str(repo), *args], env=env, check=check, capture_output=True, text=True)
+
+
+def export(conn, repo=None, push=None):
+    """Returns (ok, message)."""
+    repo = Path(repo or config.EXPORT_REPO)
+    push = config.EXPORT_PUSH if push is None else push
+    if not (repo / ".git").exists():
+        return False, f"{repo} is not a git clone of the data repo; see INSTALL.md"
+    run = db.start_run(conn, "export")
+    try:
+        if push:
+            _git(repo, "pull", "--rebase", "--quiet", check=False)  # in case the README changed upstream
+        n = write_files(conn, repo)
+        _git(repo, "add", "-A")
+        if _git(repo, "diff", "--cached", "--quiet", check=False).returncode == 0:
+            msg = "nothing changed"
+        else:
+            _git(repo, "commit", "-q", "-m", f"Export {db.now_iso()}")
+            msg = f"committed {n} changed file(s)"
+            if push:
+                _git(repo, "push", "-q", "origin", "HEAD")
+                msg += " and pushed"
+        db.finish_run(conn, run, True, n, msg)
+        return True, msg
+    except subprocess.CalledProcessError as e:
+        msg = f"git {' '.join(e.cmd[3:5])} failed: {(e.stderr or '').strip()[:500]}"
+        db.finish_run(conn, run, False, 0, msg)
+        return False, msg
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--no-push", action="store_true")
+    args = ap.parse_args(argv)
+    ok, msg = export(db.connect(config.DB_PATH), push=not args.no_push and config.EXPORT_PUSH)
+    print(msg)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

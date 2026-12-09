@@ -1,0 +1,5 @@
+# Everything personal lives in data/ on forge and never belongs in this repo.
+data/
+.env
+__pycache__/
+*.pyc

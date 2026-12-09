@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Training log · status</title>
+<style>
+  :root { color-scheme: light dark; --muted: #8a8a8a; --line: rgba(128,128,128,.25); --bad: #c0392b; --good: #2e8b57; }
+  body { font: 16px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 640px; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  section { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--good); } .bad { color: var(--bad); }
+  button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; min-height: 44px; }
+</style>
+</head>
+<body>
+<h1>Training log</h1>
+<div class="sub">Stage 1 status page. The phone logger replaces this page in stage 2.</div>
+
+<section><h2>Store</h2><table id="counts"></table></section>
+<section><h2>Last runs</h2><table id="runs"></table>
+  <p><button id="sync" type="button">Sync Peloton now</button> <span id="syncmsg" class="sub"></span></p></section>
+<section><h2>Recent Peloton workouts</h2><table id="rides"></table></section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const mins = (s) => (s == null ? '' : Math.round(s / 60) + ' min');
+const n0 = (x) => (x == null ? '' : Math.round(x));
+
+async function load() {
+  const h = await (await fetch('api/health')).json();
+  $('counts').innerHTML = Object.entries(h.counts).map(([k, v]) => `<tr><td>${esc(k.replace(/_/g, ' '))}</td><td class="n">${v.toLocaleString()}</td></tr>`).join('');
+  $('runs').innerHTML = '<tr><th>Job</th><th>Finished</th><th>Result</th></tr>' + Object.entries(h.last).map(([k, r]) => r
+    ? `<tr><td>${esc(k)}</td><td>${esc(new Date(r.finished_at).toLocaleString())}</td><td class="${r.ok ? 'ok' : 'bad'}">${esc(r.message)}</td></tr>`
+    : `<tr><td>${esc(k)}</td><td colspan="2" class="sub">not run yet</td></tr>`).join('');
+  const rides = await (await fetch('api/peloton/workouts')).json();
+  $('rides').innerHTML = '<tr><th>Date</th><th>Class</th><th>Time</th><th>Avg W</th><th>Best 3 min</th></tr>' + rides.slice(0, 15).map((r) =>
+    `<tr><td>${esc(r.local_date)}</td><td>${esc(r.title)}</td><td>${mins(r.duration_s)}</td><td class="n">${n0(r.avg_power)}</td><td class="n">${n0(r.best_180s_w)}</td></tr>`).join('');
+}
+
+$('sync').onclick = async () => {
+  $('syncmsg').textContent = 'Syncing…';
+  try {
+    const r = await (await fetch('api/sync/peloton', {method: 'POST'})).json();
+    $('syncmsg').textContent = r.message;
+  } catch (e) { $('syncmsg').textContent = 'Could not reach forge.'; }
+  load();
+};
+load().catch(() => { $('counts').innerHTML = '<tr><td class="bad">Could not reach the server.</td></tr>'; });
+</script>
+</body>
+</html>
