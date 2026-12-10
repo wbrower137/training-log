@@ -285,7 +285,10 @@ class ExportTests(unittest.TestCase):
         ok, msg = export.export(self.conn, self.repo, push=True)
         self.assertEqual(msg, "nothing changed")
         stale = self.repo / "cardio" / "streams" / "2026" / "2026-01-01_deadbeef.csv"  # a workout no longer stored
+        stale.parent.mkdir(parents=True, exist_ok=True)
         stale.write_text("t\n")
+        for cmd in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "older export"]):
+            subprocess.run(["git", "-C", str(self.repo), *cmd], check=True, capture_output=True)
         ok, msg = export.export(self.conn, self.repo, push=True)
         self.assertFalse(stale.exists())
         self.assertIn("pushed", msg)
