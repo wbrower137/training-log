@@ -103,6 +103,15 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_at TEXT NOT NULL
 );
 
+-- Zone seconds per ride at a given FTP, so metrics don't re-scan every sample on each export.
+CREATE TABLE IF NOT EXISTS ride_zones (
+  workout_id TEXT NOT NULL,
+  ftp        REAL NOT NULL,
+  vo2_s      INTEGER NOT NULL,
+  z2_s       INTEGER NOT NULL,
+  PRIMARY KEY (workout_id, ftp)
+);
+
 CREATE TABLE IF NOT EXISTS sync_runs (
   id          INTEGER PRIMARY KEY,
   source      TEXT NOT NULL,               -- peloton | export | backup

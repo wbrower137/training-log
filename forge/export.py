@@ -70,10 +70,12 @@ def write_files(conn, repo: Path) -> int:
     for w in workouts:
         if not w["n_samples"]:
             continue
-        rows = conn.execute(f"SELECT {', '.join(SAMPLE_COLS)} FROM peloton_samples WHERE workout_id = ? ORDER BY t",
-                            (w["id"],)).fetchall()
         day = w["local_date"] or "unknown"
         path = repo / "cardio" / "streams" / day[:4] / f"{day}_{w['id'][:8]}.csv"
+        if path.exists():
+            continue  # a ride's samples never change once stored; skip re-reading thousands of them
+        rows = conn.execute(f"SELECT {', '.join(SAMPLE_COLS)} FROM peloton_samples WHERE workout_id = ? ORDER BY t",
+                            (w["id"],)).fetchall()
         changed += _write_if_changed(path, _csv(SAMPLE_COLS, rows))
     weeks = metrics.weekly(conn)
     if weeks:

@@ -137,7 +137,7 @@ class PelotonTests(unittest.TestCase):
 
     def test_sync_stores_complete_workouts_at_one_second(self):
         c = self.fake.client(self.auth)
-        self.assertEqual(sync_peloton.sync(self.conn, c), 2)  # w3 is still in progress
+        self.assertEqual(sync_peloton.sync(self.conn, c, log=lambda *a, **k: None), 2)  # w3 is still in progress
         ride = dict(self.conn.execute("SELECT * FROM peloton_workouts WHERE id = 'w2'").fetchone())
         self.assertEqual(ride["n_samples"], 600)
         self.assertEqual(ride["best_180s_w"], 300.0)
@@ -153,6 +153,23 @@ class PelotonTests(unittest.TestCase):
         self.assertEqual(sync_peloton.sync(self.conn, c), 0)  # nothing new
         self.fake.statuses["w3"] = "COMPLETE"
         self.assertEqual(sync_peloton.sync(self.conn, c), 1)  # picked up once finished
+
+    def test_interrupted_backfill_resumes(self):
+        c = self.fake.client(self.auth)
+        pages = {0: [{"id": "w2", "status": "COMPLETE"}], 1: [{"id": "w1", "status": "COMPLETE"}]}
+        calls = {"n": 0}
+
+        def page(p, size):
+            calls["n"] += 1
+            if p == 1 and calls["n"] == 2:
+                raise sync_peloton.PelotonError("HTTP 429", status=429)  # first run dies on page 2
+            return {"data": pages.get(p, []), "page_count": 2}
+        c.workouts_page = page
+        with self.assertRaises(sync_peloton.PelotonError):
+            sync_peloton.sync(self.conn, c, log=lambda *a, **k: None)
+        # Page 1 now has nothing new, but the backfill isn't done, so the walk continues to page 2.
+        self.assertEqual(sync_peloton.sync(self.conn, c, log=lambda *a, **k: None), 1)
+        self.assertIsNotNone(self.conn.execute("SELECT value FROM meta WHERE key='peloton_backfill_done'").fetchone())
 
 
 class ApiTests(unittest.TestCase):

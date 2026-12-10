@@ -159,6 +159,7 @@ def store_workout(conn, w, graph):
     with db.write_lock:
         conn.execute(f"INSERT OR REPLACE INTO peloton_workouts ({cols}) VALUES ({marks})", tuple(row.values()))
         conn.execute("DELETE FROM peloton_samples WHERE workout_id = ?", (w["id"],))
+        conn.execute("DELETE FROM ride_zones WHERE workout_id = ?", (w["id"],))
         conn.executemany(
             "INSERT INTO peloton_samples (workout_id, t, power, cadence, resistance, speed, heart_rate, segment) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -173,13 +174,19 @@ def store_workout(conn, w, graph):
     return row
 
 
-def sync(conn, client, full=False, page_size=50):
-    """Returns the number of workouts added."""
-    added, page = 0, 0
+def sync(conn, client, full=False, page_size=50, log=print):
+    """Returns the number of workouts added.
+
+    Until one walk has reached the oldest workout, every run walks all pages, so a
+    backfill interrupted by a restart or an error picks up where it stopped."""
+    done = conn.execute("SELECT value FROM meta WHERE key = 'peloton_backfill_done'").fetchone()
+    full = full or not done
+    added, page, reached_end = 0, 0, False
     while True:
         data = client.workouts_page(page, page_size)
         items = data.get("data") or []
         if not items:
+            reached_end = True
             break
         page_had_new = False
         for item in items:
@@ -198,12 +205,20 @@ def sync(conn, client, full=False, page_size=50):
                 graph = None  # some workout types have no graph
             store_workout(conn, detail, graph)
             added += 1
+            if added % 25 == 0:
+                log(f"peloton: {added} new workouts so far (page {page + 1} of {data.get('page_count', '?')})", flush=True)
         page += 1
         page_count = data.get("page_count")
         if page_count is not None and page >= int(page_count):
+            reached_end = True
             break
         if not full and not page_had_new:
             break
+    if reached_end and not done:
+        with db.write_lock:
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('peloton_backfill_done', ?)", (db.now_iso(),))
+            conn.commit()
+        log(f"peloton: history backfill complete ({added} workouts this run)", flush=True)
     return added
 
 

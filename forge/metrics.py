@@ -103,8 +103,19 @@ def rides(conn):
     for w in conn.execute("SELECT id, local_date, title, duration_s, ftp, best_180s_w, best_1200s_w FROM peloton_workouts "
                           "WHERE discipline = 'cycling' ORDER BY start_time, id").fetchall():
         ftp = ftp_fixed or w["ftp"]
-        samples = conn.execute("SELECT t, power FROM peloton_samples WHERE workout_id = ? ORDER BY t", (w["id"],)).fetchall()
-        vo2, z2 = ride_zones([(r["t"], r["power"]) for r in samples], ftp)
+        vo2 = z2 = 0
+        if ftp:
+            hit = conn.execute("SELECT vo2_s, z2_s FROM ride_zones WHERE workout_id = ? AND ftp = ?", (w["id"], ftp)).fetchone()
+            if hit:
+                vo2, z2 = hit["vo2_s"], hit["z2_s"]
+            else:
+                samples = conn.execute("SELECT t, power FROM peloton_samples WHERE workout_id = ? ORDER BY t",
+                                       (w["id"],)).fetchall()
+                vo2, z2 = ride_zones([(r["t"], r["power"]) for r in samples], ftp)
+                with db.write_lock:
+                    conn.execute("INSERT OR REPLACE INTO ride_zones (workout_id, ftp, vo2_s, z2_s) VALUES (?, ?, ?, ?)",
+                                 (w["id"], ftp, vo2, z2))
+                    conn.commit()
         out.append({"id": w["id"], "local_date": w["local_date"], "title": w["title"], "duration_s": w["duration_s"],
                     "ftp_used": ftp, "vo2_s": vo2, "z2_s": z2, "vo2_session": int(vo2 >= VO2_SESSION_S),
                     "best_180s_w": w["best_180s_w"], "best_1200s_w": w["best_1200s_w"]})
