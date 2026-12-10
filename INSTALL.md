@@ -68,6 +68,18 @@ docker compose run --rm training-log python -m forge.sync_peloton --check
 
 It should print `Logged in as <username>; Peloton reports N workouts.` The puller saves each new token Peloton sends back, so this is normally a one-time step.
 
+If you used the password route, the file now also holds a refresh token, and the password can come out. Stop the container first, because a running sync rewrites the file from memory:
+
+```sh
+docker compose stop
+python3 -c "import json; print(sorted(json.load(open('data/peloton_auth.json'))))"   # look for refresh_token
+python3 -c "import json, os; p = 'data/peloton_auth.json'; a = json.load(open(p)); [a.pop(k, None) for k in ('username', 'password')]; open(p, 'w').write(json.dumps(a, indent=2)); os.chmod(p, 0o600)"
+docker compose run --rm training-log python -m forge.sync_peloton --check
+docker compose start
+```
+
+If Peloton ever rejects the refresh token, put the password back the same way, log in once, and take it out again.
+
 ## 4. Start it
 
 ```sh
@@ -117,7 +129,11 @@ source_directories:
   - /home/<you>/training-log/data
 exclude_patterns:
   - /home/<you>/training-log/data/training.sqlite3*
+  - /home/<you>/training-log/data/peloton_auth.json
+  - /home/<you>/training-log/data/ssh
 ```
+
+The last two keep credentials out of the backup. They're quick to recreate after a restore: a new deploy key (step 2) and the Peloton login (step 3).
 
 If borgmatic runs before 01:00, set `TL_BACKUP_HOUR` in `.env` to an earlier hour.
 
@@ -147,4 +163,4 @@ The status page and the Healthchecks alert will say `Peloton login failed`. Repe
 | `data/training.sqlite3` | The store: the source of truth |
 | `data/training-data/` | CSV export, pushed to the private GitHub repo with the deploy key |
 | `data/backup/training.sqlite3` | Nightly snapshot for Borg |
-| `data/peloton_auth.json`, `data/ssh/` | Credentials; mode 600, never leave forge except inside your encrypted Borg backup |
+| `data/peloton_auth.json`, `data/ssh/` | Credentials; mode 600, never leave forge (excluded from Borg in step 6) |
