@@ -89,6 +89,14 @@ CREATE TABLE IF NOT EXISTS peloton_samples (
 
 -- Exactly what Peloton returned, zlib-compressed JSON, so the samples can be
 -- re-derived if the parser ever turns out to be wrong.
+-- Workouts in Peloton's history that Peloton didn't record (for example, imported from
+-- Apple Health). Kept as ids only, so the sync doesn't fetch them again.
+CREATE TABLE IF NOT EXISTS peloton_skipped (
+  id      TEXT PRIMARY KEY,
+  reason  TEXT NOT NULL,
+  seen_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS peloton_raw (
   workout_id TEXT NOT NULL,
   kind       TEXT NOT NULL,                -- workout | performance_graph

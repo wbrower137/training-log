@@ -41,7 +41,8 @@ class FakePeloton:
         self.valid_refresh = "R0"
         self.access = None
         self.issued = 0
-        self.statuses = {"w3": "IN_PROGRESS", "w2": "COMPLETE", "w1": "COMPLETE"}
+        self.statuses = {"w3": "IN_PROGRESS", "w2": "COMPLETE", "w1": "COMPLETE", "w0": "COMPLETE"}
+        self.detail_calls = []
         fake = self
 
         class H(BaseHTTPRequestHandler):
@@ -77,7 +78,12 @@ class FakePeloton:
                     if q.get("page") != "0":
                         return self._send(200, {"data": [], "page_count": 1})
                     return self._send(200, {"page_count": 1, "data": [
-                        {"id": w, "status": fake.statuses[w]} for w in ("w3", "w2", "w1")]})
+                        {"id": w, "status": fake.statuses[w]} for w in ("w3", "w2", "w1", "w0")]})
+                if u.path == "/api/workout/w0":  # a Fitbod session Peloton imported from Apple Health
+                    fake.detail_calls.append("w0")
+                    return self._send(200, {"id": "w0", "status": "COMPLETE", "start_time": T0, "end_time": T0 + 4000,
+                                            "fitness_discipline": "strength", "device_type": "apple_health",
+                                            "is_peloton_originated_workout": False, "title": "Functional Strength Training"})
                 if u.path in ("/api/workout/w1", "/api/workout/w2", "/api/workout/w3"):
                     wid = u.path.rsplit("/", 1)[1]
                     cycling = wid != "w1"
@@ -150,9 +156,19 @@ class PelotonTests(unittest.TestCase):
         self.assertEqual(seg, "Main")
         core = dict(self.conn.execute("SELECT * FROM peloton_workouts WHERE id = 'w1'").fetchone())
         self.assertEqual((core["n_samples"], core["discipline"]), (0, "strength"))
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM peloton_workouts WHERE id = 'w0'").fetchone())
+        self.assertIn("not recorded by Peloton", self.conn.execute("SELECT reason FROM peloton_skipped WHERE id = 'w0'").fetchone()[0])
         self.assertEqual(sync_peloton.sync(self.conn, c), 0)  # nothing new
+        self.assertEqual(self.fake.detail_calls, ["w0"])     # the skipped workout isn't fetched again
         self.fake.statuses["w3"] = "COMPLETE"
         self.assertEqual(sync_peloton.sync(self.conn, c), 1)  # picked up once finished
+
+    def test_cleanup_of_outside_workouts_already_stored(self):
+        sync_peloton.store_workout(self.conn, {"id": "old", "start_time": T0, "end_time": T0 + 60, "device_type": "apple_health",
+                                               "is_peloton_originated_workout": False}, None)
+        self.assertEqual(sync_peloton.drop_stored_outside_workouts(self.conn, log=lambda *a, **k: None), 1)
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM peloton_workouts WHERE id = 'old'").fetchone())
+        self.assertEqual(sync_peloton.drop_stored_outside_workouts(self.conn, log=lambda *a, **k: None), 0)  # runs once
 
     def test_interrupted_backfill_resumes(self):
         c = self.fake.client(self.auth)
@@ -268,6 +284,11 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(len(log.stdout.splitlines()), 2)
         ok, msg = export.export(self.conn, self.repo, push=True)
         self.assertEqual(msg, "nothing changed")
+        stale = self.repo / "cardio" / "streams" / "2026" / "2026-01-01_deadbeef.csv"  # a workout no longer stored
+        stale.write_text("t\n")
+        ok, msg = export.export(self.conn, self.repo, push=True)
+        self.assertFalse(stale.exists())
+        self.assertIn("pushed", msg)
 
 
 if __name__ == "__main__":

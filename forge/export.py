@@ -67,16 +67,22 @@ def write_files(conn, repo: Path) -> int:
     changed += _write_if_changed(repo / "strength" / "sets.csv", _csv(SET_COLS, sets))
     workouts = conn.execute(f"SELECT {', '.join(WORKOUT_COLS)} FROM peloton_workouts ORDER BY start_time, id").fetchall()
     changed += _write_if_changed(repo / "cardio" / "workouts.csv", _csv(WORKOUT_COLS, workouts))
+    wanted = set()
     for w in workouts:
         if not w["n_samples"]:
             continue
         day = w["local_date"] or "unknown"
         path = repo / "cardio" / "streams" / day[:4] / f"{day}_{w['id'][:8]}.csv"
+        wanted.add(path)
         if path.exists():
             continue  # a ride's samples never change once stored; skip re-reading thousands of them
         rows = conn.execute(f"SELECT {', '.join(SAMPLE_COLS)} FROM peloton_samples WHERE workout_id = ? ORDER BY t",
                             (w["id"],)).fetchall()
         changed += _write_if_changed(path, _csv(SAMPLE_COLS, rows))
+    for old in (repo / "cardio" / "streams").glob("*/*.csv"):  # workouts since removed from the store
+        if old not in wanted:
+            old.unlink()
+            changed += 1
     weeks = metrics.weekly(conn)
     if weeks:
         changed += _write_if_changed(repo / "metrics" / "weekly.csv", _csv(list(weeks[0]), weeks))

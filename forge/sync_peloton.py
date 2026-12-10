@@ -174,11 +174,50 @@ def store_workout(conn, w, graph):
     return row
 
 
+def not_peloton(w):
+    """Reason to skip a workout Peloton didn't record itself, or None to keep it."""
+    if w.get("is_peloton_originated_workout") is False:
+        return "not recorded by Peloton (" + str(w.get("device_type_display_name") or w.get("device_type") or "outside source") + ")"
+    if w.get("device_type") == "apple_health":
+        return "imported from Apple Health"
+    return None
+
+
+def skip(conn, wid, reason):
+    with db.write_lock:
+        for t in ("peloton_samples", "ride_zones"):
+            conn.execute(f"DELETE FROM {t} WHERE workout_id = ?", (wid,))
+        conn.execute("DELETE FROM peloton_raw WHERE workout_id = ?", (wid,))
+        conn.execute("DELETE FROM peloton_workouts WHERE id = ?", (wid,))
+        conn.execute("INSERT OR REPLACE INTO peloton_skipped (id, reason, seen_at) VALUES (?, ?, ?)",
+                     (wid, reason, db.now_iso()))
+        conn.commit()
+
+
+def drop_stored_outside_workouts(conn, log=print):
+    """One-time cleanup of workouts stored before the filter existed."""
+    if conn.execute("SELECT 1 FROM meta WHERE key = 'peloton_outside_cleanup'").fetchone():
+        return 0
+    n = 0
+    for r in conn.execute("SELECT workout_id, body FROM peloton_raw WHERE kind = 'workout'").fetchall():
+        reason = not_peloton(json.loads(zlib.decompress(r["body"])))
+        if reason:
+            skip(conn, r["workout_id"], reason)
+            n += 1
+    with db.write_lock:
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('peloton_outside_cleanup', ?)", (db.now_iso(),))
+        conn.commit()
+    if n:
+        log(f"peloton: removed {n} stored workouts that Peloton didn't record", flush=True)
+    return n
+
+
 def sync(conn, client, full=False, page_size=50, log=print):
     """Returns the number of workouts added.
 
     Until one walk has reached the oldest workout, every run walks all pages, so a
     backfill interrupted by a restart or an error picks up where it stopped."""
+    drop_stored_outside_workouts(conn, log)
     done = conn.execute("SELECT value FROM meta WHERE key = 'peloton_backfill_done'").fetchone()
     full = full or not done
     added, page, reached_end = 0, 0, False
@@ -193,10 +232,19 @@ def sync(conn, client, full=False, page_size=50, log=print):
             wid = item.get("id")
             if not wid or item.get("status") != "COMPLETE":
                 continue  # still in progress, or abandoned without finishing
-            if conn.execute("SELECT 1 FROM peloton_workouts WHERE id = ?", (wid,)).fetchone():
+            if conn.execute("SELECT 1 FROM peloton_workouts WHERE id = ? UNION SELECT 1 FROM peloton_skipped WHERE id = ?",
+                            (wid, wid)).fetchone():
                 continue
             page_had_new = True
+            reason = not_peloton(item)
+            if reason:
+                skip(conn, wid, reason)
+                continue
             detail = client.workout(wid)
+            reason = not_peloton(detail)
+            if reason:
+                skip(conn, wid, reason)
+                continue
             try:
                 graph = client.performance_graph(wid, every_n=1)
             except PelotonError as e:
