@@ -336,6 +336,7 @@ let progEx = 'squat';
 let cur = null;          // current workout doc data
 let ui = {};             // `${ex}|${n}` -> {w, reps, sec, rir, editing}
 const warmHas = (i) => (cur.warm || []).includes(WARM[i]);
+let warmOpen = null; // null: open until the first set is logged; otherwise whatever you last chose
 const swapOpen = {};
 const formOpen = {};
 let view = 'log';
@@ -467,9 +468,11 @@ function render() {
   if (view === 'hist') return renderHistory();
   const nx = nextPending();
   if (cur.finishedAt) main.append(el('div', {class: 'summary', text: 'Finished ' + new Date(cur.finishedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + (cur.sets || []).length + ' sets logged. You can still edit below.'}));
-  const warm = el('details', {class: 'warm', open: !(cur.sets || []).length && !(cur.warm || []).length ? true : false}, el('summary', {text: 'Warm-up + McGill Big 3 · 6 min'}));
+  const done = WARM.filter((_, i) => warmHas(i)).length;
+  const warm = el('details', {class: 'warm', open: (warmOpen != null ? warmOpen : !(cur.sets || []).length) ? true : false}, el('summary', {text: 'Warm-up + McGill Big 3 · 6 min' + (done ? ' · ' + done + ' of ' + WARM.length + ' done' : '')}));
+  warm.addEventListener('toggle', () => { warmOpen = warm.open; });
   const wl = el('div', {class: 'wl'});
-  WARM.forEach((w, i) => wl.append(el('button', {type: 'button', 'aria-pressed': String(warmHas(i)), onclick: () => { cur.warm = warmHas(i) ? cur.warm.filter((x) => x !== w) : [...(cur.warm || []), w]; queueSave(); render(); }}, el('span', {text: w}), el('span', {text: warmHas(i) ? '✓' : ''}))));
+  WARM.forEach((w, i) => wl.append(el('button', {type: 'button', 'aria-pressed': String(warmHas(i)), onclick: () => { cur.warm = warmHas(i) ? cur.warm.filter((x) => x !== w) : [...(cur.warm || []), w]; warmOpen = cur.warm.length < WARM.length; queueSave(); render(); }}, el('span', {text: w}), el('span', {text: warmHas(i) ? '✓' : ''}))));
   warm.append(wl);
   main.append(warm);
   for (const b of plan()) {
@@ -812,6 +815,7 @@ function downloadCsv(e) {
 
 // ---- session switching ----
 function openSession(s) {
+  warmOpen = null;
   session = s;
   view = 'log';
   ui = {};
