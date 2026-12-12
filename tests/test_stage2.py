@@ -43,6 +43,12 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT date FROM strength_sessions WHERE id='fitbod-2026-11-29T213254Z'")
                          .fetchone()[0], "2026-11-29")
 
+    def test_bar_offset_corrects_barbell_lifts_only(self):
+        s = import_fitbod.parse(self.tmp / "x.csv", bar_offset=3.5)["fitbod-2026-12-06T172245Z"]["sets"]
+        w = {(x["exercise"], x["set_no"]): x["weight_lb"] for x in s}
+        self.assertEqual(w[("squat", 2)], 98.5)   # Fitbod's 95 with a 25 lb bar = 98.5 on a 28.5 lb bar
+        self.assertEqual(w[("dbrow", 1)], 52.5)   # dumbbells untouched
+
     def test_reimport_replaces(self):
         import_fitbod.load(self.conn, import_fitbod.parse(self.tmp / "x.csv"))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM strength_sessions").fetchone()[0], 2)

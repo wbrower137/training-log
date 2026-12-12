@@ -169,7 +169,7 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 const DBW = [5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 30, 35, 40, 45, 50, 52.5];
 // Barbell loads come from the bar and plate pairs you set under History > Bar and plates. Landmine: plates on one sleeve, bar not counted.
 const SIZES = [45, 35, 25, 15, 10, 5, 2.5];
-let gym = {bar: 45, pairs: {45: 0, 35: 0, 25: 1, 15: 1, 10: 1, 5: 0, 2.5: 0}};
+let gym = {bar: 28.5, pairs: {45: 0, 35: 0, 25: 1, 15: 1, 10: 1, 5: 0, 2.5: 0}};
 let sideCombos = [], lmCombos = [], BARW = [], LMW = [];
 function combos(limit) {
   const out = [];
@@ -717,8 +717,16 @@ function renderBands() {
 function renderGear() {
   const box = el('section', {class: 'gear'}, el('h2', {text: 'Bar and plates'}));
   const row = (label, val, minus, plus) => el('div', {class: 'prow'}, el('span', {text: label}), el('div', {class: 'step'}, el('button', {type: 'button', 'aria-label': 'Less ' + label, text: '−', onclick: minus}), el('input', {type: 'text', readonly: true, value: String(val), 'aria-label': label}), el('button', {type: 'button', 'aria-label': 'More ' + label, text: '+', onclick: plus})));
-  const bars = [15, 25, 35, 45];
-  box.append(row('Bar weight (lb)', gym.bar, () => { gym.bar = listStep(bars, gym.bar, -1); saveGym(); }, () => { gym.bar = listStep(bars, gym.bar, 1); saveGym(); }));
+  const bars = [15, 25, 28.5, 35, 45];
+  const barRow = row('Bar weight (lb)', gym.bar, () => { gym.bar = listStep(bars, gym.bar, -1); saveGym(); }, () => { gym.bar = listStep(bars, gym.bar, 1); saveGym(); });
+  const barIn = barRow.querySelector('input');
+  barIn.readOnly = false;
+  barIn.setAttribute('inputmode', 'decimal');
+  barIn.addEventListener('change', () => {
+    const v = Math.round(parseFloat(barIn.value) * 2) / 2;   // nearest half pound
+    if (v >= 5 && v <= 100) { gym.bar = v; saveGym(); } else barIn.value = String(gym.bar);
+  });
+  box.append(barRow, el('div', {class: 'meta', text: 'Weigh the bar if you are not sure; type its exact weight or use − / +.'}));
   for (const sz of SIZES) box.append(row(sz + ' lb plates (pairs)', gym.pairs[sz] || 0, () => { gym.pairs[sz] = Math.max(0, (gym.pairs[sz] || 0) - 1); saveGym(); }, () => { gym.pairs[sz] = Math.min(4, (gym.pairs[sz] || 0) + 1); saveGym(); }));
   box.append(el('div', {class: 'loads', text: 'Barbell loads you can make: ' + BARW.join(', ') + ' lb'}));
   return box;

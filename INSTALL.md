@@ -91,8 +91,10 @@ Then load your Fitbod history (safe to run again; it replaces rather than duplic
 
 ```sh
 docker compose exec training-log python -m forge.import_fitbod \
-  /data/training-data/imports/fitbod/WorkoutExport-2026-12-09.csv
+  /data/training-data/imports/fitbod/WorkoutExport-2026-12-09.csv --bar-offset 3.5
 ```
+
+`--bar-offset 3.5` corrects the barbell lifts: Fitbod was set to a 25 lb bar, and the real bar weighs 28.5 lb. Dumbbell and bodyweight lifts are left as logged.
 
 While you run Fitbod alongside the logger, you can export from Fitbod again later, save it under `data/training-data/imports/fitbod/`, and import the new file the same way. A day logged in both apps counts once in the metrics.
 

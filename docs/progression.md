@@ -8,7 +8,7 @@ The aim, in priority order: no injury, steady strength, then size. So every rule
 
 - **Working sets**: logged sets that are not warm-ups.
 - **Top weight**: the heaviest working set of a lift in a session.
-- **Step**: the next load your equipment can make, from the gear settings. With a 45 lb bar and one pair each of 10, 15 and 25 lb plates the bar goes 45, 65, 75, 95, 115, 125, 145; a pair of 5s fills in every 10 lb.
+- **Step**: the next load your equipment can make, from the gear settings. With a 28.5 lb bar and one pair each of 10, 15 and 25 lb plates the bar goes 28.5, 48.5, 58.5, 78.5, 98.5, 108.5, 128.5; a pair of 5s fills in every 10 lb.
 - **Spine-loaded lifts**: back squat, front squat, barbell, dumbbell and single-leg RDL, good morning, bent-over and landmine rows.
 
 ## Rules

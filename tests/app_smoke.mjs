@@ -23,7 +23,7 @@ try {
   for (let i = 0; i < 50; i++) { try { await api('health'); break; } catch (e) { await sleep(100); } }
   const today = new Date().toLocaleDateString('en-CA');
   await put('strength/sessions/fitbod-seed', {date: '2026-11-23', session: 'Fitbod', source: 'fitbod', updatedAt: '2026-11-23T12:00:00Z',
-    sets: [{ex: 'squat', n: 1, w: 95, reps: 8}, {ex: 'bench', n: 1, w: 75, reps: 6}]});
+    sets: [{ex: 'squat', n: 1, w: 98.5, reps: 8}, {ex: 'bench', n: 1, w: 78.5, reps: 6}]});
 
   let offline = false;
   let dom;
@@ -39,7 +39,7 @@ try {
   const click = (sel, text) => { const b = [...d.querySelectorAll(sel)].find((x) => x.textContent.trim() === text); assert.ok(b, `no ${sel} "${text}"`); b.click(); };
   d.querySelector('.tabs [data-s=A]').click();
   const squat = d.querySelector('#c-squat').textContent;
-  assert.match(squat, /Last in Fitbod: 95 × 8/);
+  assert.match(squat, /Last in Fitbod: 98.5 × 8/);
   assert.match(squat, /Starting from your last Fitbod top set/);
 
   // Log a set with low-back pain.
@@ -50,7 +50,7 @@ try {
   await sleep(1500);
   let mine = await api('strength/sessions?source=log');
   assert.equal(mine[0].sets[0].pain_site, 'low_back');
-  assert.equal(mine[0].sets[0].weight_lb, 95);
+  assert.equal(mine[0].sets[0].weight_lb, 98.5);
 
   // Offline: the set waits in the outbox, then uploads.
   offline = true;

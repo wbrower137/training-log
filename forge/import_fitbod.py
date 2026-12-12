@@ -47,6 +47,13 @@ NAME_MAP = {
     "Vertical Knee Raise": "kneeraise", "Hanging Knee Raise": "hangknee",
 }
 CARDIO = {"Cycling", "Cycling - Stationary", "Running", "Walking"}
+# Lifts loaded on the barbell. Fitbod adds its own bar weight to the plates, so if Fitbod's
+# bar setting differs from the real bar, --bar-offset corrects these (real minus Fitbod's).
+BARBELL_NAMES = {"Back Squat", "Front Squat", "Romanian Deadlift"}
+
+
+def is_barbell(name: str) -> bool:
+    return name in BARBELL_NAMES or "Barbell" in name
 
 
 def key_for(name: str) -> str:
@@ -62,8 +69,8 @@ def _f(x):
         return 0.0
 
 
-def parse(path):
-    """CSV -> {session_id: session dict with sets}."""
+def parse(path, bar_offset=0.0):
+    """CSV -> {session_id: session dict with sets}. bar_offset (lb) is added to barbell lifts."""
     sessions = {}
     with open(path, newline="") as fh:
         for row in csv.DictReader(fh):
@@ -83,7 +90,7 @@ def parse(path):
             kg, reps, sec = _f(row.get("Weight(kg)")), int(_f(row.get("Reps"))), _f(row.get("Duration(s)"))
             s["sets"].append({
                 "exercise": key, "set_no": n,
-                "weight_lb": round(kg * KG_TO_LB * 2) / 2 if kg > 0 else None,
+                "weight_lb": round((kg * KG_TO_LB + (bar_offset if is_barbell(name) else 0)) * 2) / 2 if kg > 0 else None,
                 "reps": reps if reps > 0 or not sec else None,
                 "seconds": int(round(sec)) if sec > 0 else None,
                 "is_warmup": 1 if str(row.get("isWarmup", "")).strip().lower() == "true" else 0,
@@ -123,11 +130,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("csv", type=Path)
     ap.add_argument("--bands", type=Path, help="JSON of band levels by '<session id>|<key>'")
+    ap.add_argument("--bar-offset", type=float, default=0.0,
+                    help="pounds to add to barbell lifts: your real bar minus the bar Fitbod assumed "
+                         "(28.5 lb bar logged in Fitbod as 25 lb: 3.5)")
     args = ap.parse_args(argv)
-    sessions = parse(args.csv)
+    sessions = parse(args.csv, args.bar_offset)
     bands = json.loads(args.bands.read_text()) if args.bands else None
     n = load(db.connect(config.DB_PATH), sessions, bands)
-    print(f"Imported {len(sessions)} Fitbod sessions, {n} sets.")
+    print(f"Imported {len(sessions)} Fitbod sessions, {n} sets" +
+          (f"; barbell lifts corrected by {args.bar_offset:+g} lb." if args.bar_offset else "."))
     return 0
 
 
