@@ -107,6 +107,16 @@ try {
 
   // Template editor: swap the first A exercise for goblet squats.
   d.getElementById('histBtn').click();
+  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Progress,History,Session templates,Settings,Status');
+  click('.mitem b', 'Progress');
+  assert.ok(d.querySelector('#main .pcard') || d.querySelector('main .pcard'), 'progress shows a chart card per lift');
+  assert.equal(d.querySelector('.pcard .phd b').textContent, 'Back squat');
+  click('.back', '‹ More');
+  click('.mitem b', 'Status');
+  for (let i = 0; i < 40 && !/connected/.test(d.querySelector('main').textContent); i++) await sleep(100);
+  assert.match(d.querySelector('main').textContent, /✓ connected/);
+  click('.back', '‹ More');
+  click('.mitem b', 'Session templates');
   click('.pchips button', 'A');
   click('.trow button', 'Change');
   click('.picker .swaps button b', 'Goblet squat');

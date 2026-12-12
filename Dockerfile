@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 
 # git + ssh push the export to the private data repo; tzdata gives local dates.
 RUN apt-get update \
@@ -12,9 +12,17 @@ ARG GID=1000
 RUN groupadd -g "$GID" forge 2>/dev/null || true \
  && useradd -u "$UID" -g "$GID" -M -d /tmp -s /usr/sbin/nologin forge
 
+# Throwaway stage: read the commit from .git; only build.json goes into the image.
+FROM base AS buildinfo
+COPY forge/buildinfo.py /buildinfo.py
+COPY .git /repo/.git
+RUN python3 /buildinfo.py /repo /build.json
+
+FROM base
 WORKDIR /srv
 COPY forge ./forge
 COPY app ./app
+COPY --from=buildinfo /build.json ./build.json
 
 # Standard library only: nothing to pip install.
 ENV TL_DATA=/data \

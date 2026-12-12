@@ -120,7 +120,7 @@ On the iPhone:
 2. In the Tailscale app, go to your profile picture → **VPN On Demand** and add the `*.ts.net` hostname rule, so Tailscale switches on by itself when you open the logger.
 3. In the logger, tap **More** and set your **FTP** near the bottom. Ride zones in the weekly metrics use it.
 
-The logger works with no connection. Every set is saved on the phone first and uploads when forge is reachable; **More** shows how many sessions are waiting. **More → Forge status** shows syncs, exports, the last 8 weeks and recent rides.
+The logger works with no connection. Every set is saved on the phone first and uploads when forge is reachable; **More → Status** shows how many sessions are waiting, the last 10 sessions as forge stored them, whether the phone runs the same build as forge, and the last Peloton sync, GitHub copy and nightly snapshot. **More → History** shows workouts and rides week by week; **More → Progress** charts every lift.
 
 ## 6. Backups (borgmatic)
 
@@ -156,7 +156,7 @@ cd ~/training-log && git pull && docker compose up -d --build
 
 ## When the Peloton login stops working
 
-The status page and the Healthchecks alert will say `Peloton login failed`. Repeat step 3 with a fresh refresh token, then run `docker compose restart`. Nothing is lost: the next sync picks up every workout completed in the meantime.
+More → Status and the Healthchecks alert will say `Peloton login failed`. Repeat step 3 with a fresh refresh token, then run `docker compose restart`. Nothing is lost: the next sync picks up every workout completed in the meantime.
 
 ## Where your data goes
 

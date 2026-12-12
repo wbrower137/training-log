@@ -20,6 +20,7 @@ Nothing here depends on a vendor at run time. The code runs on a home Linux serv
 | 1 | Store, Peloton puller (1-second samples, full-history backfill), CSV export to the private data repo, nightly snapshot, health pings | Built |
 | 2 | Phone logger: templates you can edit, exercise library with swaps and form cues, offline-first sync, pain button, assisted/unassisted marker for pull-ups, load suggestions ([rules](docs/progression.md)); Fitbod history import | Built |
 | 3 | Weekly metrics with written [definitions](docs/metrics.md), exported after every change; [review](docs/review.md) inputs and format | Built |
+| 4 | Supersets laid out by round, set timers and chimes, close-out with a set-by-set check against forge; Progress charts for every lift, weekly History, Status with the build stamp | Built |
 | Later | Oura activity | Not started |
 
 Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; this repository holds code only and never contains training data.
@@ -34,7 +35,7 @@ Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; 
 | `forge/import_fitbod.py` | Fitbod CSV import |
 | `forge/metrics.py` | Weekly metrics |
 | `forge/export.py` | Deterministic CSV export, commit and push |
-| `app/` | The phone logger (`index.html`, `store.js` for storage and the outbox, `progression.js` for load suggestions) and `status.html` |
+| `app/` | The phone logger (`index.html`, `store.js` for storage and the outbox, `progression.js` for load suggestions); More holds Progress, History, Session templates, Settings and Status (`status.html` redirects there) |
 | `docs/` | Progression rules, metric definitions, review format |
 | `tests/` | `python3 -m unittest discover -s tests`; `node --test tests/progression.test.cjs`; `node tests/app_smoke.mjs` (needs `npm i --no-save jsdom`) |
 

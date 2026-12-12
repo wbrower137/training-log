@@ -240,9 +240,37 @@ class ApiTests(unittest.TestCase):
         code, body = self.req("GET", "/")
         self.assertEqual(code, 200)
         self.assertIn(b"Training log", body)
+        self.assertIn(b'<meta name="build" content="dev">', body)  # no build.json in a checkout
         self.assertEqual(self.req("GET", "/../forge/db.py")[0], 404)
         code, body = self.req("GET", "/api/health")
         self.assertEqual(json.loads(body)["counts"]["peloton_workouts"], 0)
+        self.assertEqual(json.loads(body)["build"], {"commit": "dev"})
+
+    def test_build_stamp(self):
+        from forge import buildinfo
+        repo = Path(__file__).resolve().parent.parent
+        b = buildinfo.info(repo)
+        head = subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%h"], capture_output=True, text=True).stdout.strip()
+        if head:
+            self.assertEqual(b["commit"], head)
+        self.assertEqual(buildinfo.info(self.tmp / "not-a-repo"), {"commit": "dev"})
+        f = self.tmp / "build.json"
+        f.write_text(json.dumps({"commit": "35e9e28", "subject": "Supersets", "built": "2026-12-12T21:00:00+00:00"}))
+        old = config.BUILD_FILE
+        config.BUILD_FILE = f
+        try:
+            httpd, _ = server.serve(self.tmp / "b.sqlite3", bind="127.0.0.1", port=0, start_jobs=False)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            base = f"http://127.0.0.1:{httpd.server_address[1]}"
+            page = urllib.request.urlopen(base + "/").read()
+            self.assertIn(b'<meta name="build" content="35e9e28">', page)
+            h = json.loads(urllib.request.urlopen(base + "/api/health").read())
+            self.assertEqual(h["build"]["commit"], "35e9e28")
+            httpd.shutdown()
+            f.write_text(json.dumps({"commit": "<script>"}))
+            self.assertEqual(server.build_info(), {"commit": "dev"})
+        finally:
+            config.BUILD_FILE = old
 
 
 class ExportTests(unittest.TestCase):

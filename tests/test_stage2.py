@@ -60,6 +60,17 @@ class ImportTests(unittest.TestCase):
         h = server.history(self.conn, "fitbod")
         self.assertEqual(h["squat"], [{"d": "2026-11-29", "w": 75.0, "r": 10}, {"d": "2026-12-06", "w": 95.0, "r": 8}])
         self.assertIn("fb_some_new_thing", h)
+        self.assertTrue(all("w" in p and "r" in p for pts in h.values() for p in pts))
+
+    def test_history_ranks_bodyweight_by_reps_and_holds_by_seconds(self):
+        for sid, sets in (("2026-12-01-A", [("pullup", None, 5, None), ("pullup", None, 7, None), ("hang", None, None, 40)]),
+                          ("2026-12-03-A", [("hang", None, None, 55), ("hang", None, None, 30), ("farmer", 45, None, 45)])):
+            server.save_session(self.conn, sid, {"date": sid[:10], "session": "A", "updatedAt": sid[:10] + "T12:00:00Z",
+                                                 "sets": [{"ex": e, "n": i + 1, "w": w, "reps": r, "sec": s} for i, (e, w, r, s) in enumerate(sets)]})
+        h = server.history(self.conn, "log")
+        self.assertEqual(h["pullup"], [{"d": "2026-12-01", "w": None, "r": 7}])
+        self.assertEqual([p["s"] for p in h["hang"]], [40, 55])
+        self.assertEqual(h["farmer"], [{"d": "2026-12-03", "w": 45.0, "r": None, "s": 45}])
 
 
 class SettingsApiTests(unittest.TestCase):

@@ -5,11 +5,11 @@ Tailscale (`tailscale serve`) puts HTTPS in front of it, so only devices on your
 tailnet can reach it and the app needs no password of its own.
 
 API (JSON):
-  GET  /api/health                      store counts and the last sync/export runs
+  GET  /api/health                      build, store counts and the last sync/export/backup runs
   GET  /api/strength/sessions?since=D&source=log&limit=N   sessions with their sets, newest first
   PUT  /api/strength/sessions/{id}      upload a session from the phone (newer edit wins)
   GET  /api/strength/baseline           last imported (Fitbod) top set per exercise
-  GET  /api/strength/history?source=S   best set per session per exercise, for progress charts
+  GET  /api/strength/history?source=S   best set per session per exercise (weight, reps, seconds), for progress charts
   GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
   GET  /api/settings/{key}              gym | templates | bands | ftp
   PUT  /api/settings/{key}
@@ -178,16 +178,28 @@ def baseline(conn, source="fitbod"):
 
 
 def history(conn, source=None):
-    """Best set (by estimated 1RM) of each session, per exercise, oldest first."""
-    q = ("SELECT x.exercise, s.date, s.id, x.weight_lb, x.reps FROM strength_sets x "
+    """Best set of each session, per exercise, oldest first.
+
+    Best means highest estimated 1RM for loaded sets, then heaviest, most reps, longest:
+    so bodyweight moves rank by reps and holds by seconds. "s" appears only on timed sets."""
+    q = ("SELECT x.exercise, s.date, s.id, x.weight_lb, x.reps, x.seconds FROM strength_sets x "
          "JOIN strength_sessions s ON s.id = x.session_id "
-         "WHERE x.is_warmup = 0 AND x.weight_lb > 0 AND x.reps > 0" + (" AND s.source = ?" if source else "") +
+         "WHERE x.is_warmup = 0 AND (x.reps > 0 OR x.seconds > 0)" + (" AND s.source = ?" if source else "") +
          " ORDER BY s.date, s.id")
+
+    def rank(w, r, sec):
+        return (e1rm(w, r) if w and r else 0, w or 0, r or 0, sec or 0)
+
     best = {}
     for r in conn.execute(q, (source,) if source else ()).fetchall():
         k = (r["exercise"], r["id"])
-        if k not in best or e1rm(r["weight_lb"], r["reps"]) > e1rm(best[k]["w"], best[k]["r"]):
-            best[k] = {"d": r["date"], "w": r["weight_lb"], "r": r["reps"]}
+        cand = rank(r["weight_lb"], r["reps"], r["seconds"])
+        if k not in best or cand > best[k][0]:
+            p = {"d": r["date"], "w": r["weight_lb"], "r": r["reps"]}
+            if r["seconds"]:
+                p["s"] = r["seconds"]
+            best[k] = (cand, p)
+    best = {k: v[1] for k, v in best.items()}
     out = {}
     for (ex, _), p in best.items():
         out.setdefault(ex, []).append(p)
@@ -214,11 +226,26 @@ def put_setting(conn, key, value):
         conn.commit()
 
 
-def health(conn):
+BUILD_RE = re.compile(r"^(dev|[0-9a-f]{4,40})$")
+
+
+def build_info():
+    """The commit the image was built from (forge/buildinfo.py), or "dev"."""
+    try:
+        b = json.loads(config.BUILD_FILE.read_text())
+        if isinstance(b, dict) and BUILD_RE.match(str(b.get("commit", ""))):
+            return {k: str(b[k])[:200] for k in ("commit", "committed", "subject", "built") if b.get(k)}
+    except (OSError, ValueError):
+        pass
+    return {"commit": "dev"}
+
+
+def health(conn, build=None):
     count = lambda t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: E731
     return {
         "ok": True,
         "time": db.now_iso(),
+        "build": build or build_info(),
         "counts": {t: count(t) for t in ("strength_sessions", "strength_sets", "peloton_workouts", "peloton_samples")},
         "last": {k: db.last_run(conn, k) for k in ("peloton", "export", "backup")},
         "latest_ride": dict(conn.execute(
@@ -309,6 +336,8 @@ class Jobs:
 
 def make_handler(db_path, jobs):
     app_dir = config.APP_DIR.resolve()
+    build = build_info()
+    stamp = ('<meta name="build" content="%s">' % build["commit"]).encode()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "training-log"
@@ -343,7 +372,7 @@ def make_handler(db_path, jobs):
             conn = db.connect(db_path, init=False)
             try:
                 if method == "GET" and url.path == "/api/health":
-                    return self._json(200, health(conn))
+                    return self._json(200, health(conn, build))
                 if method == "GET" and url.path == "/api/strength/sessions":
                     src = q.get("source")
                     if src and not SOURCE_RE.match(src):
@@ -403,6 +432,8 @@ def make_handler(db_path, jobs):
             if not f.is_file():
                 return self._json(404, {"error": "not found"})
             body = f.read_bytes()
+            if f.name == "index.html":
+                body = body.replace(b'<meta name="build" content="dev">', stamp)
             self.send_response(200)
             self.send_header("Content-Type", mimetypes.guess_type(f.name)[0] or "application/octet-stream")
             self.send_header("Cache-Control", "no-cache")

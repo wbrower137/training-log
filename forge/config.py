@@ -9,6 +9,8 @@ EXPORT_REPO = Path(os.environ.get("TL_EXPORT_REPO", str(DATA / "training-data"))
 SSH_KEY = Path(os.environ.get("TL_SSH_KEY", str(DATA / "ssh" / "id_ed25519")))
 BACKUP_DIR = Path(os.environ.get("TL_BACKUP_DIR", str(DATA / "backup")))
 APP_DIR = Path(os.environ.get("TL_APP_DIR", str(Path(__file__).resolve().parent.parent / "app")))
+# Written into the image by forge/buildinfo.py: the commit it was built from.
+BUILD_FILE = Path(os.environ.get("TL_BUILD_FILE", str(Path(__file__).resolve().parent.parent / "build.json")))
 
 TZ = os.environ.get("TL_TZ", "America/Chicago")
 BIND = os.environ.get("TL_BIND", "0.0.0.0")
