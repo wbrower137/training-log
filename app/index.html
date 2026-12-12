@@ -84,13 +84,15 @@ main{padding:12px max(14px,env(safe-area-inset-right,0px)) 120px max(14px,env(sa
 .swaps span{font-size:14px;color:var(--muted)}
 .try{justify-self:start;min-height:40px;padding:0 14px;background:var(--greenbg);color:var(--green);font-weight:700}
 .set{border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:8px}
-.set .line{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:center}
+.set .line{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:center}
+.set .line .step{grid-template-columns:42px 1fr 42px;gap:3px}
+.set .line .step:last-child{grid-template-columns:42px 40px 42px}
 .set .lab{font:700 20px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;color:var(--muted);text-align:center}
 .step{display:grid;grid-template-columns:48px 1fr 48px;gap:4px;align-items:center}
 .step button{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;min-height:52px;padding:0}
 .step input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--field);text-align:center;font:700 26px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0}
 .step .u{display:block;text-align:center;font-size:12px;color:var(--muted);grid-column:1/-1;margin-top:-2px}
-.line2{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center}
+.line2{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:center}
 .rir{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .rir button{min-height:44px;font:700 18px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0}
 .rir button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -522,9 +524,26 @@ function renderCard(orig, base, block, nx) {
   return card;
 }
 
+// Shrinks a number box's font until its value fits (128.5 on a narrow phone, say).
+let fitCtx = null;
+function fitText(inp) {
+  inp.style.fontSize = '';
+  const box = inp.clientWidth - 4;
+  if (!inp.value || box <= 0) return;
+  fitCtx = fitCtx || document.createElement('canvas').getContext('2d');
+  if (!fitCtx) return;
+  const cs = getComputedStyle(inp);
+  const base = parseFloat(cs.fontSize);
+  fitCtx.font = cs.fontWeight + ' ' + base + 'px ' + cs.fontFamily;
+  const w = fitCtx.measureText(inp.value).width;
+  if (w > box) inp.style.fontSize = Math.max(14, Math.floor(base * box / w)) + 'px';
+}
+
 function stepper(value, unit, onMinus, onPlus, onInput, mode) {
   const inp = el('input', {type: 'text', inputmode: mode || 'decimal', value: value == null ? '' : String(value), 'aria-label': unit});
   inp.addEventListener('change', () => { const v = parseFloat(inp.value); onInput(Number.isFinite(v) ? v : null); });
+  inp.addEventListener('input', () => fitText(inp));
+  requestAnimationFrame(() => fitText(inp));
   return el('div', {class: 'step'}, el('button', {type: 'button', 'aria-label': 'Less ' + unit, text: '−', onclick: onMinus}), inp, el('button', {type: 'button', 'aria-label': 'More ' + unit, text: '+', onclick: onPlus}), el('span', {class: 'u', text: unit}));
 }
 
