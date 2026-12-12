@@ -139,7 +139,9 @@ def weekly(conn, through=None):
 
     # While Fitbod and this logger run side by side, a day logged in both counts once: this logger's copy.
     logged_days = {r[0] for r in conn.execute("SELECT DISTINCT date FROM strength_sessions WHERE source = 'log'")}
-    for s in conn.execute("SELECT id, date, warmup, source FROM strength_sessions ORDER BY date").fetchall():
+    # Test sessions (testing mode on the phone) never count.
+    for s in conn.execute("SELECT id, date, warmup, source FROM strength_sessions "
+                          "WHERE source IN ('log', 'fitbod') ORDER BY date").fetchall():
         if s["source"] == "fitbod" and s["date"] in logged_days:
             continue
         sets = conn.execute("SELECT exercise, weight_lb, reps, pain_site FROM strength_sets "

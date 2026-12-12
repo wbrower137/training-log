@@ -1,37 +1,61 @@
 # Load suggestions
 
-The logger suggests a weight for the first set of each lift. The rules below are what `app/progression.js` does, checked in this order; the first that applies wins. They change only at a review, and a change here and in the code go in the same commit.
+The logger suggests a weight for each loaded lift with a rep range, and a note under the exercise name says why. The rules below are what `app/progression.js` does, checked in this order; the first that applies wins. The logger's **More → Weight rules** page shows the same rules, built from the same constants. They change only at a review, and a change here, on that page and in the code go in the same commit.
 
 The aim, in priority order: no injury, steady strength, then size. So every rule leans toward holding rather than pushing.
 
+## How it works
+
+It is a fixed list of rules, not a model: the same history always gives the same suggestion. For each lift it reads three things:
+
+- your last one to three **real** sessions of that lift in this app (test sessions and ramp sets are never read);
+- any low-back pain logged on any lift in the past 7 days;
+- the loads your bar, plates and dumbbells can make (Settings).
+
+It sets the **weight** only. The template sets the number of sets. Reps start from what you did on that set last time, kept inside the rep range. Bodyweight, assisted and timed moves have no weight rule.
+
+The scheme is double progression: keep the weight and add reps until every set reaches the top of the range with reps to spare, then add one load step and work back up from the bottom. The safety rules come first and can only hold or lower the weight.
+
 ## Terms
 
-- **Working sets**: logged sets that are not warm-ups.
+- **Working sets**: logged sets. Ramp sets are not logged as sets; the Ramp sets done box records that they happened.
 - **Top weight**: the heaviest working set of a lift in a session.
-- **Step**: the next load your equipment can make, from the gear settings. With a 28.5 lb bar and one pair each of 10, 15 and 25 lb plates the bar goes 28.5, 48.5, 58.5, 78.5, 98.5, 108.5, 128.5; a pair of 5s fills in every 10 lb.
+- **Step**: the next load your equipment can make. With a 28.5 lb bar and one pair each of 10, 15 and 25 lb plates the bar goes 28.5, 48.5, 58.5, 78.5, 98.5, 108.5, 128.5; a pair of 5s fills in every 10 lb.
 - **Spine-loaded lifts**: back squat, front squat, barbell, dumbbell and single-leg RDL, good morning, bent-over and landmine rows.
+- **Effort target**: reps left in the tank. Spine-loaded lifts: 2, always. Other lifts: 2 through 20 Dec 2026, then 1–2.
 
 ## Rules
 
-| # | When | Suggestion |
-|---|---|---|
-| 1 | Never logged in this app | The last Fitbod top set |
-| 2 | 10 or more days since this lift | One step lighter |
-| 3 | Pain logged on this lift last session | Same weight; swap if it comes back |
-| 4 | Spine-loaded lift, and low-back pain logged on any lift in the last 7 days | Same weight; the swap is offered |
-| 5 | Below the bottom of the rep range on any set, two sessions running | One step lighter |
-| 6 | Every working set at the top of the rep range with 2 or more reps left | One step up, unless the last step was under 7 days ago (14 for spine-loaded lifts): then same weight |
-| 6a | Rule 6 applies but no heavier load exists | Same weight, flagged: add a slower lowering or a pause instead |
-| 7 | Three sessions at the same top weight without meeting rule 6 | Same weight, flagged for review |
-| — | Otherwise | Last session's weights |
+| # | When | Suggestion | Note headline |
+|---|---|---|---|
+| 1 | Never logged in this app | The last Fitbod top set | → Starting point |
+| 2 | 10 or more days since this lift | One step lighter | ↓ Easing back in |
+| 3 | Pain logged on this lift last session | Same weight; swap if it comes back | → Holding: pain last time |
+| 4 | Spine-loaded lift, and low-back pain logged on any lift in the last 7 days | Same weight; the swap is offered | → Protecting your back |
+| 5 | Below the bottom of the rep range on any set, two sessions running | One step lighter | ↓ Resetting |
+| 6 | Every working set at the top of the rep range with at least the effort target left (2; 1 for lifts on 1–2) | One step up | ↑ Earned it |
+| 6a | Rule 6 applies, but the last step up was under 7 days ago (14 for spine-loaded lifts) | Same weight until the wait is over | → Letting it settle |
+| 6b | Rule 6 applies but no heavier load exists | Same weight, flagged: add a slower lowering or a pause instead | ■ Out of plates |
+| 7 | Three sessions at the same top weight without meeting rule 6 | Same weight, flagged for review | ■ Stalled: flagged |
+| 8 | Otherwise | Same weight; the note says what earns the next step | → Building reps |
 
-## Effort targets
+Every suggestion is rounded down to a load your gear makes; the note says so when that happens.
 
-Spine-loaded lifts always stop at least 2 reps short of failure. Other lifts target 2 through 20 Dec 2026, then 1–2.
+## Reps left
+
+Every set needs reps left entered before Done logs it; there is no default. A set without reps left never counts toward rule 6. Leaving more in the tank than the target is fine; going past it is not. Timed sets may leave it blank.
 
 ## Rep ranges
 
 Back squat and bench press 4–8; RDL 6–10, since hinges stay lighter for the lower back; the rest as set in the exercise library. A rep range can be changed at a review.
+
+## Ramp sets
+
+Barbell lifts have a **Ramp sets done** box under the note: the bar × 8, then the heaviest load at or under 70% of today's weight × 5. Ticking it saves that you ramped (in the session on forge); ramps never count toward a step.
+
+## Test sessions
+
+Testing mode (More → Settings) saves sessions to forge with source `test` so you can check the connection. The rules, Progress, History, the weekly metrics and the CSV export all ignore them; More → Status lists them and can delete them.
 
 ## Pain logging
 

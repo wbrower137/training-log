@@ -56,12 +56,13 @@ def _write_if_changed(path: Path, text: str) -> bool:
 def write_files(conn, repo: Path) -> int:
     """Returns how many files changed."""
     changed = 0
-    sessions = conn.execute(f"SELECT {', '.join(SESSION_COLS)} FROM strength_sessions ORDER BY date, id").fetchall()
+    # Test sessions (testing mode on the phone) stay on forge only.
+    sessions = conn.execute(f"SELECT {', '.join(SESSION_COLS)} FROM strength_sessions WHERE source != 'test' ORDER BY date, id").fetchall()
     changed += _write_if_changed(repo / "strength" / "sessions.csv", _csv(SESSION_COLS, sessions))
     sets = conn.execute(
         "SELECT s.date, x.session_id, s.template, x.exercise, x.planned_exercise, x.set_no, x.weight_lb, x.reps, "
         "x.seconds, x.rir, x.pain_site, x.pain_score, x.assist, x.is_warmup, x.logged_at, s.source "
-        "FROM strength_sets x JOIN strength_sessions s ON s.id = x.session_id "
+        "FROM strength_sets x JOIN strength_sessions s ON s.id = x.session_id WHERE s.source != 'test' "
         "ORDER BY s.date, x.session_id, x.logged_at, x.exercise, x.set_no"
     ).fetchall()
     changed += _write_if_changed(repo / "strength" / "sets.csv", _csv(SET_COLS, sets))

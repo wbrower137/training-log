@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from forge import db, import_fitbod, server
+from forge import db, export, import_fitbod, metrics, server
 
 CSV = """Date,Exercise,Reps,Weight(kg),Duration(s),Distance(m),Incline,Resistance,isWarmup,Note,multiplier
 2026-12-06 17:22:45 +0000,Loop Band Pull Up, 8,0.0,0.0,0.0,0.0,0.0,false,, 0.0
@@ -107,6 +107,30 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual(s["sets"][0]["assist"], "assisted")
         self.assertEqual(s["app_state"], {"extraSets": {"curl": 1}})
         self.assertEqual(self.req("GET", "/api/strength/sessions?source=fitbod")[1], [])
+
+    def test_test_sessions_are_kept_apart_and_deletable(self):
+        real = {"date": "2026-12-12", "session": "A", "updatedAt": "2026-12-12T20:00:00Z", "ramps": {"squat": True},
+                "sets": [{"ex": "squat", "n": 1, "w": 78.5, "reps": 8, "rir": 2}]}
+        test = dict(real, source="test", updatedAt="2026-12-12T21:00:00Z")
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-12-A", real)[1]["status"], "saved")
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-12-A-test", test)[1]["status"], "saved")
+        logs = self.req("GET", "/api/strength/sessions?source=log")[1]
+        self.assertEqual([s["id"] for s in logs], ["2026-12-12-A"])
+        self.assertEqual(logs[0]["app_state"]["ramps"], {"squat": True})
+        self.assertEqual([s["id"] for s in self.req("GET", "/api/strength/sessions?source=test")[1]], ["2026-12-12-A-test"])
+        conn = db.connect(self.tmp / "t.sqlite3")
+        week = [w for w in metrics.weekly(conn, "2026-12-12") if w["week"] == "2026-12-07"][0]
+        self.assertEqual(week["strength_sessions"], 1)
+        repo = self.tmp / "repo"
+        export.write_files(conn, repo)
+        self.assertNotIn("A-test", (repo / "strength" / "sessions.csv").read_text())
+        self.assertNotIn("A-test", (repo / "strength" / "sets.csv").read_text())
+        conn.close()
+        self.assertEqual(self.req("DELETE", "/api/strength/sessions/2026-12-12-A-test")[1], {"status": "deleted"})
+        self.assertEqual(self.req("DELETE", "/api/strength/sessions/2026-12-12-A-test")[0], 404)
+        self.assertEqual(self.req("GET", "/api/strength/sessions?source=test")[1], [])
+        bad = dict(real, ramps={"squat": "yes"})
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-13-A", bad)[0], 400)
 
     def test_closed_out_session_keeps_its_close_time(self):
         doc = {"date": "2026-12-12", "session": "A", "updatedAt": "2026-12-12T20:50:00Z",

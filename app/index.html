@@ -169,6 +169,22 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .tools{display:flex;flex-wrap:wrap;gap:8px}
 .tools button{padding:0 16px;font-weight:600}
 .empty{color:var(--muted)}
+.why{display:grid;gap:2px;font-size:15px;line-height:1.35;border-left:3px solid var(--line);padding:2px 0 2px 10px}
+.why b{font-weight:700}
+.why span{color:var(--muted)}
+.why.up{border-left-color:var(--green)}
+.why.flag{border-left-color:var(--red)}
+.ramp,.check{display:flex;gap:12px;align-items:center;min-height:48px;font-size:15px;cursor:pointer}
+.ramp input,.check input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--ink)}
+.ramp span{display:grid;gap:1px}
+.ramp .meta{font-size:14px}
+.rir.need{outline:2px solid var(--red);outline-offset:4px;border-radius:12px}
+.rir.need .rirl{color:var(--red);font-weight:700}
+.testbar{display:flex;gap:10px;align-items:center;justify-content:space-between;border:2px dashed var(--red);border-radius:14px;padding:10px 12px;font-size:15px}
+.testbar button{flex:none;min-height:44px;padding:0 14px;font-weight:700}
+.rules{margin:0;padding-left:22px;display:grid;gap:8px;font-size:15px;line-height:1.4}
+.rp{margin:0;font-size:15px;line-height:1.45}
+.danger{background:var(--red);color:#fff}
 .ptitle.sub{font-size:20px;margin-top:10px}
 .ptitle{margin:0;font:700 26px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.02em}
 .phead{display:grid;gap:8px;justify-items:start}
@@ -209,6 +225,7 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .stbl th,.stbl td{text-align:left;padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .stbl th{color:var(--muted);font-weight:600}
 .stbl .n{text-align:right;font-variant-numeric:tabular-nums}
+.stbl td:nth-child(2){white-space:nowrap}
 </style>
 
 <style>
@@ -399,7 +416,9 @@ const fmtW = (w) => (Number.isInteger(w) ? String(w) : w.toFixed(1));
 let db = null;
 let session = null;
 let today = localDate();
-let workouts = [];       // recent docs, newest first
+let workouts = [];       // recent real sessions, newest first
+let tests = [];          // test sessions (testing mode): kept out of the rules, charts, History and exports
+let testing = false;     // testing mode on this phone
 let baseline = {};       // exKey -> {w, reps, sec, date}
 let history = {};        // exKey -> [{d, w, r}] weekly top sets imported from Fitbod
 let progEx = 'squat';
@@ -442,7 +461,7 @@ function lastFor(ex) {
 
 function suggestion(ex, d) {
   if (!cur) return null;
-  return Progression.advise(ex, d, workouts.filter((w) => w.id !== cur.id), {today: cur.date, baseline: baseline[ex] || null, stepW, hasW, isTime});
+  return Progression.advise(ex, d, workouts.filter((w) => w.id !== cur.id), {today: cur.date, baseline: baseline[ex] || null, stepW, hasW, isTime, snap: snapW});
 }
 
 function plan() { return SESS[cur.session]; }
@@ -461,7 +480,7 @@ function initUi(ex, n) {
   const w = prevThis && prevThis.w != null ? prevThis.w : sug ? sug.w : lastW && !last.base && lastW.w != null && lastW.w > 0 ? lastW.w : d.w != null ? d.w : null;
   const reps = prevThis && prevThis.reps != null ? prevThis.reps : d.rep ? (lastW && lastW.reps ? Math.max(d.rep[0], Math.min(d.rep[1], lastW.reps)) : d.rep[0]) : null;
   const sec = isTime(d) ? (prevThis && prevThis.sec ? prevThis.sec : lastW && lastW.sec ? lastW.sec : d.sec) : null;
-  ui[k] = {w: hasW(d) ? snapW(d, w) : null, reps: isTime(d) ? null : reps, sec, rir: Progression.rirTarget(ex, cur.date), editing: false, pain: null, band: d.kind === 'band' ? ((last && (last.sets.find((x) => x.band) || {}).band) || bands[0]) : undefined};
+  ui[k] = {w: hasW(d) ? snapW(d, w) : null, reps: isTime(d) ? null : reps, sec, rir: null, editing: false, pain: null, band: d.kind === 'band' ? ((last && (last.sets.find((x) => x.band) || {}).band) || bands[0]) : undefined};
   return ui[k];
 }
 
@@ -483,8 +502,9 @@ async function flush() {
   const data = JSON.parse(JSON.stringify(cur));
   try {
     await db.doc('workouts/' + cur.id).set(data);
-    const i = workouts.findIndex((w) => w.id === cur.id);
-    if (i >= 0) workouts[i] = data; else workouts.unshift(data);
+    const list = data.test ? tests : workouts;
+    const i = list.findIndex((w) => w.id === data.id);
+    if (i >= 0) list[i] = data; else list.unshift(data);
     setSave('Saved ✓');
   } catch (e) {
     dirty = true;
@@ -588,6 +608,7 @@ function render() {
   main.replaceChildren();
   if (view !== 'log') return renderMore();
   const nx = nextPending();
+  if (cur.test) main.append(el('div', {class: 'testbar', role: 'status'}, el('span', {}, el('b', {text: 'Testing mode. '}), 'Saved to forge, but this session doesn’t count: no weight rules, charts, weekly numbers or CSV.'), el('button', {type: 'button', text: 'Turn off', onclick: () => setTesting(false)})));
   if (closeNote) main.append(el('div', {class: 'summary' + (closeNote.ok ? '' : ' warn'), role: 'status', text: closeNote.text}));
   else if (repeatNote && !(cur.sets || []).length) main.append(el('div', {class: 'banner', text: sessName(cur.session) + ' is already closed out today. Anything you log here starts a second session.'}));
   if (cur.finishedAt) main.append(el('div', {class: 'summary'}, el('div', {text: 'Finished ' + new Date(cur.finishedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + (cur.sets || []).length + ' sets logged. Review or edit below, then close out.'}), el('button', {type: 'button', class: 'closeout', text: 'Close out', onclick: closeOut})));
@@ -641,9 +662,17 @@ function renderCard(orig, base, block, nx, headOnly) {
     card.append(el('div', {class: 'meta', text: (last.base ? 'Last in Fitbod: ' : 'Last: ') + txt + ' · ' + fmtDate(last.date)}));
   }
   const sug = cur.date && suggestion(ex, d, last);
-  if (sug && !logged(ex, 1)) {
-    const arrow = {up: '↑', down: '↓', restart: '↓', hold: '→', start: '→', ceiling: '■', stall: '■'}[sug.kind] || '→';
-    card.append(el('div', {class: 'meta' + (sug.kind === 'ceiling' || sug.kind === 'stall' ? ' flag' : ''), text: arrow + ' ' + fmtW(sug.w) + ' lb today: ' + sug.why}));
+  if (sug) {
+    const arrow = {up: '↑', down: '↓', restart: '↓', ceiling: '■', stall: '■'}[sug.kind] || '→';
+    const tone = sug.kind === 'up' ? ' up' : sug.kind === 'ceiling' || sug.kind === 'stall' ? ' flag' : '';
+    card.append(el('div', {class: 'why' + tone}, el('b', {text: arrow + ' ' + fmtW(sug.w) + ' lb · ' + sug.title}), el('span', {text: sug.why})));
+  }
+  if (d.kind === 'bar') {
+    const on = !!(cur.ramps && cur.ramps[ex]);
+    const cb = el('input', {type: 'checkbox'});
+    cb.checked = on;
+    cb.addEventListener('change', () => { cur.ramps = cur.ramps || {}; if (cb.checked) cur.ramps[ex] = true; else delete cur.ramps[ex]; queueSave(); render(); });
+    card.append(el('label', {class: 'ramp'}, cb, el('span', {}, el('b', {text: 'Ramp sets done'}), el('span', {class: 'meta', text: rampText(initUi(ex, 1).w)}))));
   }
   if (!headOnly) for (let n = 1; n <= total; n++) card.append(renderSet(ex, n, block));
   card.append(el('button', {type: 'button', class: 'addset', text: '+ Add a set', onclick: () => { cur.extraSets = cur.extraSets || {}; cur.extraSets[ex] = (cur.extraSets[ex] || 0) + 1; queueSave(); render(); }}));
@@ -709,9 +738,10 @@ function renderSet(ex, n, block) {
   if (isTime(d)) wrap.append(el('button', {type: 'button', class: 'tstart', text: '▶ Start ' + (d.max ? 'stopwatch' : fmtSec(Math.round(+u.sec || d.sec)) + ' timer' + (d.side ? ', each side' : '')), onclick: () => runTimer(ex, n, u)}));
   if (d.kind === 'band') wrap.append(renderBand(u));
   wrap.append(renderPain(ex + '|' + n, u));
-  const rir = el('div', {class: 'rir', role: 'group', 'aria-label': 'Reps left in the tank'});
-  [0, 1, 2, 3, 4].forEach((r) => rir.append(el('button', {type: 'button', 'aria-pressed': String(u.rir === r), text: r === 4 ? '4+' : String(r), onclick: () => { u.rir = r; render(); }})));
-  rir.append(el('span', {class: 'rirl', text: 'Reps left in the tank · target ' + (Progression.rirTarget(ex, cur.date) === 2 ? '2' : '1–2')}));
+  const need = u.needRir && u.rir == null;
+  const rir = el('div', {class: 'rir' + (need ? ' need' : ''), role: 'group', 'aria-label': 'Reps left in the tank'});
+  [0, 1, 2, 3, 4].forEach((r) => rir.append(el('button', {type: 'button', 'aria-pressed': String(u.rir === r), text: r === 4 ? '4+' : String(r), onclick: () => { u.rir = r; u.needRir = false; render(); }})));
+  rir.append(el('span', {class: 'rirl', text: (need ? 'Tap reps left first · ' : 'Reps left in the tank · ') + 'target ' + (Progression.rirTarget(ex, cur.date) === 2 ? '2' : '1–2') + (isTime(d) ? ' · optional' : '')}));
   wrap.append(el('div', {class: 'line2'}, el('span'), rir, el('button', {type: 'button', class: 'ok', text: s ? 'Save' : 'Done', onclick: () => logSet(ex, n, block)})));
   return wrap;
 }
@@ -731,6 +761,13 @@ function logSet(ex, n, block) {
   closeNote = null;
   const d = EX[ex];
   const u = ui[ex + '|' + n];
+  if (!isTime(d) && u.rir == null) {
+    u.needRir = true;
+    render();
+    const g = document.querySelector('#s-' + ex + '-' + n + ' .rir');
+    if (g) g.scrollIntoView({block: 'center', behavior: 'smooth'});
+    return;
+  }
   const rec = {ex, n, w: hasW(d) ? (u.w == null ? null : +u.w) : null, reps: isTime(d) ? null : (u.reps == null ? null : +u.reps), sec: isTime(d) ? (u.sec == null ? null : +u.sec) : null, rir: u.rir, t: new Date().toISOString()};
   if (u.pain) rec.pain = {site: u.pain.site, score: u.pain.score};
   if (d.kind === 'band' && u.band) rec.band = u.band;
@@ -775,14 +812,15 @@ async function closeOut(e) {
   queueSave();
   clearTimeout(saveTimer);
   const done = JSON.parse(JSON.stringify(cur));
-  const i = workouts.findIndex((w) => w.id === done.id);
-  if (i >= 0) workouts[i] = done; else workouts.unshift(done);
+  const list = done.test ? tests : workouts;
+  const i = list.findIndex((w) => w.id === done.id);
+  if (i >= 0) list[i] = done; else list.unshift(done);
   if (db) { await flush(); for (let k = 0; k < 40 && (saving || dirty); k++) await new Promise((r) => setTimeout(r, 200)); }
-  const head = sessName(done.session) + ' closed out. ';
+  const head = (done.test ? 'Test session' : sessName(done.session)) + ' closed out. ';
   const keep = ' This phone keeps a copy and keeps sending it until forge has it.';
   try {
     if (!db || dirty) throw new Error('not sent');
-    const r = await fetch('api/strength/sessions?since=' + done.date + '&source=log', {cache: 'no-store'});
+    const r = await fetch('api/strength/sessions?since=' + done.date + '&source=' + (done.test ? 'test' : 'log'), {cache: 'no-store'});
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const s = (await r.json()).find((x) => x.id === done.id);
     const key = (x) => [x.ex, x.n, x.w == null ? '' : +x.w, x.reps == null ? '' : +x.reps, x.sec == null ? '' : +x.sec].join('|');
@@ -997,7 +1035,7 @@ async function saveGym() {
 
 // ======== More: a menu, then one page each for Progress, History, Templates, Settings, Status ========
 const PAGE_BUILD = (document.querySelector('meta[name=build]') || {}).content || 'dev';
-const PAGES = {progress: 'Progress', history: 'History', templates: 'Session templates', settings: 'Settings', status: 'Status'};
+const PAGES = {progress: 'Progress', history: 'History', rules: 'Weight rules', templates: 'Session templates', settings: 'Settings', status: 'Status'};
 const remote = {}; // what the More pages fetched from forge: key -> {at, data, err, busy}
 async function fetchRemote(key, path) {
   if (remote[key] && remote[key].busy) return;
@@ -1032,6 +1070,7 @@ function renderMore() {
   if (view === 'templates') { pageHead('templates'); main.append(renderTemplates()); return; }
   if (view === 'settings') return renderSettingsPage();
   if (view === 'status') return renderStatusPage();
+  if (view === 'rules') return renderRulesPage();
   if (!fresh('health', 30000)) fetchRemote('health', 'health');
   main.append(el('h2', {class: 'ptitle', text: 'More'}));
   const nav = el('nav', {class: 'menu', 'aria-label': 'More pages'});
@@ -1039,8 +1078,9 @@ function renderMore() {
     el('span', {class: 'mt'}, el('b', {text: PAGES[v]}), el('span', {text: sub})), el('span', {class: 'mb' + (warn ? ' warn' : ''), text: badge || '›'})));
   item('progress', 'Every lift over time, all on one page');
   item('history', 'Workouts and rides, week by week');
+  item('rules', 'How each lift’s weight is chosen');
   item('templates', 'What goes in A, B and Full · rarely changed');
-  item('settings', 'Bar and plates, FTP, sound, CSV export');
+  item('settings', 'Bar and plates, FTP, sound, testing mode, CSV');
   const st = statusSummary();
   item('status', 'Build ' + PAGE_BUILD + ' · forge, saves, sync, backups', st.badge, st.warn);
   main.append(nav);
@@ -1069,7 +1109,7 @@ function progressSeries(ex) {
   const pts = [];
   for (const p of history[ex] || []) { const s = {w: p.w, r: p.r, s: p.s}; if (ok(s)) pts.push({d: p.d, v: val(s), lab: lab(s), src: 'fitbod'}); }
   for (const wk of workouts) {
-    const ss = (wk.sets || []).filter((x) => x.ex === ex).map((x) => ({w: x.w, r: x.reps, s: x.sec, band: x.band})).filter(ok);
+    const ss = (wk.sets || []).filter((x) => x.ex === ex && !x.warmup).map((x) => ({w: x.w, r: x.reps, s: x.sec, band: x.band})).filter(ok);
     if (!ss.length) continue;
     const best = ss.reduce((a, b) => (val(b) > val(a) ? b : a));
     pts.push({d: wk.date, v: val(best), lab: lab(best), src: 'log'});
@@ -1193,7 +1233,7 @@ function liftItem(w, src) {
   const ul = el('ul');
   const byEx = new Map();
   for (const s of w.sets || []) { if (!byEx.has(s.ex)) byEx.set(s.ex, []); byEx.get(s.ex).push(s); }
-  for (const [ex, ss] of byEx) ul.append(el('li', {text: (EX[ex] ? EX[ex].name : ex.replace(/^fb_/, '').replace(/_/g, ' ')) + ': ' + ss.sort((a, b) => a.n - b.n).map((s) => (s.w ? fmtW(s.w) + '×' : '') + (s.sec ? s.sec + 's' : s.reps != null ? s.reps : '')).join(', ')}));
+  for (const [ex, ss] of byEx) ul.append(el('li', {text: (EX[ex] ? EX[ex].name : ex.replace(/^fb_/, '').replace(/_/g, ' ')) + (w.ramps && w.ramps[ex] ? ' (ramped)' : '') + ': ' + ss.sort((a, b) => a.n - b.n).map((s) => (s.w ? fmtW(s.w) + '×' : '') + (s.sec ? s.sec + 's' : s.reps != null ? s.reps : '')).join(', ')}));
   det.append(ul);
   if (w.note) det.append(el('div', {class: 'meta', text: w.note}));
   return det;
@@ -1244,7 +1284,7 @@ function renderHistoryPage() {
 // ---- Settings ----
 function renderSettingsPage() {
   pageHead('settings');
-  main.append(renderGear(), renderBands(), renderSound(), renderData());
+  main.append(renderGear(), renderBands(), renderSound(), renderTesting(), renderData());
 }
 function renderSound() {
   return el('section', {class: 'gear'}, el('h2', {text: 'Sound'}),
@@ -1327,7 +1367,101 @@ function renderStatusPage() {
     if (h.latest_ride) store.append(el('div', {class: 'meta', text: 'Latest Peloton workout: ' + fmtDay(h.latest_ride.local_date) + ' · ' + (h.latest_ride.title || '')}));
   } else store.append(el('div', {class: 'meta', text: H.err ? 'Couldn’t reach forge.' : 'Loading…'}));
 
-  main.append(build, conn, saves, jobs, store);
+  if (!fresh('tests', 15000)) fetchRemote('tests', 'strength/sessions?source=test&limit=20');
+  const tr = (remote.tests || {}).data;
+  const testBox = tr && tr.length ? el('section', {class: 'gear'}, el('h2', {text: 'Test sessions on forge'}),
+    el('div', {class: 'meta', text: tr.length + ' saved in testing mode and kept out of everything else. Latest: ' + fmtDay(tr[0].date) + ', ' + tr[0].sets.length + ' sets, saved ' + fmtWhen(tr[0].updated_at) + '.'}),
+    el('div', {class: 'tools'}, el('button', {type: 'button', class: delArm ? 'danger' : '', text: delArm ? 'Tap again to delete ' + tr.length : 'Delete test sessions', onclick: (e) => deleteTests(e, tr)}))) : null;
+  main.append(build, conn, saves);
+  if (testBox) main.append(testBox);
+  main.append(jobs, store);
+}
+
+// ---- Weight rules: the progression rules in plain words, built from the same constants ----
+function renderRulesPage() {
+  pageHead('rules');
+  const C = Progression.constants;
+  const p = (t) => el('p', {class: 'rp', text: t});
+  const sec = (title, ...kids) => main.append(el('section', {class: 'gear'}, el('h2', {text: title}), ...kids));
+  sec('What decides the weight',
+    p('A fixed list of rules, not a model: the same history always gives the same suggestion. For each lift it reads your last one to three real sessions of that lift, any low-back pain logged on any lift in the past ' + C.BACK_PAIN_DAYS + ' days, and the loads your bar, plates and dumbbells can make. Ramp sets and test sessions are never read.'),
+    p('It sets the weight, and only for loaded lifts with a rep range. The template sets the number of sets. Reps start from last time, kept inside the range. You enter reps left on every set; a set without it never counts toward a step. Bodyweight, assisted and timed moves have no weight rule: beat last time.'),
+    p('The scheme is double progression: keep the weight and add reps until every set reaches the top of the range with reps to spare, then add one load step and work back up from the bottom of the range. The safety rules come first and can only hold the weight or lower it.'));
+  const ol = el('ol', {class: 'rules'});
+  for (const [t, d] of [
+    ['Starting point', 'Never logged in this app: your last Fitbod top set.'],
+    ['Easing back in', C.GAP_DAYS + ' or more days since you last did the lift: one step lighter.'],
+    ['Holding: pain last time', 'Pain logged on this lift last session: same weight; swap it if the pain comes back.'],
+    ['Protecting your back', 'Low-back pain logged on any lift in the past ' + C.BACK_PAIN_DAYS + ' days: spine-loaded lifts hold.'],
+    ['Resetting', 'Any set below the bottom of the range, two sessions running: one step lighter.'],
+    ['Earned it', 'Every set at the top of the range with at least the effort target left: one step up.'],
+    ['Letting it settle', 'Earned, but you moved up to this weight less than ' + C.STEP_DAYS + ' days ago (' + C.SPINE_STEP_DAYS + ' for spine-loaded lifts): same weight until the wait is over.'],
+    ['Out of plates', 'Earned, but your gear makes nothing heavier: add a slower lowering or a pause; flagged.'],
+    ['Stalled: flagged', 'Three sessions at the same weight without earning a step: same weight, flagged for review.'],
+    ['Building reps', 'Anything else: same weight, and the note says what earns the next step.'],
+  ]) ol.append(el('li', {}, el('b', {text: t + '. '}), d));
+  sec('The rules, checked in order', p('The first that applies wins. Its name is the headline of the note on each exercise: ↑ up a step, ↓ down a step, → same weight, ■ flagged for review.'), ol);
+  sec('Effort targets',
+    p('Reps left in the tank. Spine-loaded lifts (back and front squat, the RDLs, good mornings, rows) always stop 2 short. Everything else targets 2 through ' + fmtDay(C.EASE_DATE) + ', then 1–2.'),
+    p('A set counts toward a step when it reaches the top of the range with at least the target left: 2, or 1 for the lifts on 1–2. Leaving more in the tank is fine; going past the target is not.'));
+  const tb = el('table', {class: 'stbl'});
+  tb.append(el('tr', {}, el('th', {text: 'Lift'}), el('th', {text: 'Reps'}), el('th', {text: 'Left'}), el('th', {text: 'Between steps'})));
+  const seen = [];
+  for (const s of ['A', 'B', 'Full']) for (const b of SESS[s] || []) for (const [k] of b.x) if (!seen.includes(k)) seen.push(k);
+  for (const k of seen) {
+    const d = EX[k];
+    if (!d || !hasW(d) || isTime(d) || !d.rep) continue;
+    const spine = Progression.SPINE.has(k);
+    tb.append(el('tr', {}, el('td', {text: d.name}), el('td', {text: d.rep[0] + '–' + d.rep[1]}), el('td', {text: Progression.rirTarget(k, today) === 2 ? '2' : '1–2'}), el('td', {text: (spine ? C.SPINE_STEP_DAYS : C.STEP_DAYS) + ' days'})));
+  }
+  sec('Your lifts', tb, p('Rep ranges are set in the exercise library and change only at a review.'));
+  sec('Loads your gear makes',
+    p('Barbell: ' + BARW.map(fmtW).join(', ') + ' lb.'),
+    p('Dumbbells: ' + DBW.map(fmtW).join(', ') + ' lb.'),
+    p('A step is the next load on the list, so its size depends on your plates. Change them in Settings and every suggestion follows.'));
+  sec('Ramp sets and test sessions',
+    p('Barbell lifts have a Ramp sets done box: the bar × 8, then about 70% of today’s weight × 5. Ticking it records that you ramped; ramps are not working sets, so they never count toward a step.'),
+    p('Testing mode (Settings) saves sessions to forge so you can check the connection, but keeps them apart: the rules, Progress, History, the weekly numbers and the CSV copy on GitHub all ignore them.'));
+  main.append(el('p', {class: 'meta'}, 'The same rules with the reasoning: ', el('a', {href: 'https://github.com/wbrower137/training-log/blob/main/docs/progression.md', target: '_blank', rel: 'noopener', text: 'docs/progression.md'}), '.'));
+}
+
+// ---- Testing mode ----
+function setTesting(on) {
+  if (dirty) { clearTimeout(saveTimer); flush(); }
+  testing = !!on;
+  lsSet('gymlog-testing', testing);
+  const v = view;
+  openSession(cur && cur.session ? cur.session : defaultSession());
+  if (v !== 'log') go(v);
+}
+function renderTesting() {
+  const cb = el('input', {type: 'checkbox'});
+  cb.checked = testing;
+  cb.addEventListener('change', () => setTesting(cb.checked));
+  return el('section', {class: 'gear'}, el('h2', {text: 'Testing mode'}),
+    el('label', {class: 'check'}, cb, el('span', {text: 'Sessions save to forge but don’t count'})),
+    el('div', {class: 'meta', text: 'For trying the app or checking the connection. Test sessions are kept apart: the weight rules ignore them, and so do Progress, History, the weekly numbers and the CSV copy on GitHub. Status lists them and can delete them. This setting is per phone.'}));
+}
+let delArm = false;
+async function deleteTests(e, list) {
+  if (!delArm) {
+    delArm = true; render();
+    setTimeout(() => { if (delArm) { delArm = false; if (view === 'status') render(); } }, 5000);
+    return;
+  }
+  delArm = false;
+  e.target.disabled = true; e.target.textContent = 'Deleting…';
+  for (const s of list) { try { await fetch('api/strength/sessions/' + encodeURIComponent(s.id), {method: 'DELETE'}); } catch (err) {} }
+  tests = [];
+  if ((lsGet('gymlog-draft') || {}).test) lsSet('gymlog-draft', null);
+  delete remote.tests;
+  if (cur && cur.test) { openSession(cur.session); go('status'); } else render();
+}
+
+// Ramp: the bar for 8, then the heaviest load at or under 70% of today's weight for 5.
+function rampText(w) {
+  const mid = w ? BARW.filter((x) => x > gym.bar && x <= 0.7 * w).pop() : null;
+  return 'Bar (' + fmtW(gym.bar) + ') × 8' + (mid ? ', then ' + fmtW(mid) + ' × 5' : '') + ' · not working sets';
 }
 
 function toCsv() {
@@ -1353,14 +1487,16 @@ function openSession(s, keepNote) {
   view = 'log';
   ui = {};
   for (const k of Object.keys(swapOpen)) delete swapOpen[k];
-  let id = today + '-' + s, k = 1;
-  while (workouts.some((w) => w.id === id && w.closedAt)) id = today + '-' + s + '-' + (++k);
+  const pool = testing ? tests : workouts;
+  const base = today + '-' + s + (testing ? '-test' : '');
+  let id = base, k = 1;
+  while (pool.some((w) => w.id === id && w.closedAt)) id = base + '-' + (++k);
   repeatNote = k > 1;
-  const existing = workouts.find((w) => w.id === id);
+  const existing = pool.find((w) => w.id === id);
   const draft = lsGet('gymlog-draft');
   if (existing) cur = JSON.parse(JSON.stringify(existing));
   else if (draft && draft.id === id) cur = draft;
-  else cur = {id, date: today, session: s, startedAt: new Date().toISOString(), finishedAt: null, sets: [], note: ''};
+  else cur = Object.assign({id, date: today, session: s, startedAt: new Date().toISOString(), finishedAt: null, sets: [], note: ''}, testing ? {test: true} : {});
   if (draft && draft.id === id && existing && draft.updatedAt > (existing.updatedAt || '')) { cur = draft; queueSave(); }
   render();
   window.scrollTo({top: 0});
@@ -1372,6 +1508,7 @@ document.getElementById('today').textContent = fmtDate(today);
 // ---- load ----
 async function load() {
   const startView = location.hash.slice(1);
+  testing = !!lsGet('gymlog-testing');
   const lg = lsGet('gymlog-gear'); if (lg && lg.bar) { gym = lg; rebuildLoads(); }
   const lt = lsGet('gymlog-templates'); if (lt) applyTemplates(lt);
   const timeout = new Promise((res) => setTimeout(() => res('timeout'), 10000));
@@ -1386,14 +1523,16 @@ async function load() {
       if (ts && ts.exists) applyTemplates(ts.data());
       for (const d of hs.docs) { const v = d.data(); if (v && Array.isArray(v.points)) history[d.id] = v.points; }
       if (gs && gs.exists) { const g = gs.data(); if (g && g.bar) { gym = {bar: g.bar, pairs: Object.assign({}, gym.pairs, g.pairs || {})}; rebuildLoads(); } }
-      workouts = ws.docs.map((d) => ({id: d.id, ...d.data()}));
+      const all = ws.docs.map((d) => ({id: d.id, ...d.data()}));
+      workouts = all.filter((w) => !w.test);
+      tests = all.filter((w) => w.test);
       for (const d of bs.docs) baseline[d.id] = d.data();
       setSave('Connected ✓');
     } catch (e) { setSave('Could not load history — logging on this phone', true); }
   } else setSave('Not connected — logging on this phone only', true);
   openSession(defaultSession());
   if (PAGES[startView] || startView === 'more') go(startView);
-  if (lsGet('gymlog-draft') && db) { const dr = lsGet('gymlog-draft'); const ex = workouts.find((w) => w.id === dr.id); if (!ex || (dr.updatedAt || '') > (ex.updatedAt || '')) { if (dr.id === cur.id) { cur = dr; dirty = true; flush(); } } }
+  if (lsGet('gymlog-draft') && db) { const dr = lsGet('gymlog-draft'); const ex = (dr.test ? tests : workouts).find((w) => w.id === dr.id); if (!ex || (dr.updatedAt || '') > (ex.updatedAt || '')) { if (dr.id === cur.id) { cur = dr; dirty = true; flush(); } } }
 }
 load();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

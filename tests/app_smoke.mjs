@@ -40,7 +40,9 @@ try {
   d.querySelector('.tabs [data-s=A]').click();
   const squat = d.querySelector('#c-squat').textContent;
   assert.match(squat, /Last in Fitbod: 98.5 × 8/);
-  assert.match(squat, /Starting from your last Fitbod top set/);
+  assert.match(d.querySelector('#c-squat .why').textContent, /^→ 98.5 lb · Starting pointFirst time in this app: your last Fitbod top set was 98.5 × 8/);
+  assert.match(d.querySelector('#c-squat .ramp').textContent, /Ramp sets done.*Bar \(28.5\) × 8, then 58.5 × 5/);
+  d.querySelector('#c-squat .ramp input').click();
 
   // Supersets are laid out by round: squat 1, pull-up 1, rest, squat 2, pull-up 2.
   assert.ok(d.querySelector('.rounds #s-squat-1') && d.querySelector('.rounds #s-pullup-1'), 'pair 1 sets live in the rounds card');
@@ -52,8 +54,13 @@ try {
   click('#s-squat-1 .chips button', 'Low back');
   click('#s-squat-1 .chips button', '1');
   click('#s-squat-1 .ok', 'Done');
+  assert.ok(d.querySelector('#s-squat-1 .rir.need'), 'Done without reps left asks for it');
+  assert.ok(!d.querySelector('#s-squat-1 .logged'), 'and logs nothing');
+  click('#s-squat-1 .rir button', '2');
+  click('#s-squat-1 .ok', 'Done');
   assert.equal(timerText(), 'Go');
   assert.match(timerLabel(), /^Now: .+ · set 1, no rest$/);
+  click('#s-pullup-1 .rir button', '2');
   click('#s-pullup-1 .ok', 'Done');
   assert.match(timerText(), /^[12]:\d\d$/);
   assert.match(timerLabel(), /^Rest, then Back squat · set 2$/);
@@ -61,9 +68,12 @@ try {
   let mine = await api('strength/sessions?source=log');
   assert.equal(mine[0].sets[0].pain_site, 'low_back');
   assert.equal(mine[0].sets[0].weight_lb, 98.5);
+  assert.equal(mine[0].sets[0].rir, 2);
+  assert.deepEqual(mine[0].app_state.ramps, {squat: true});
 
   // Offline: the set waits in the outbox, then uploads.
   offline = true;
+  click('#s-squat-2 .rir button', '3');
   click('#s-squat-2 .ok', 'Done');
   await sleep(1200);
   assert.equal(w.TL.pending(), 1);
@@ -107,14 +117,39 @@ try {
 
   // Template editor: swap the first A exercise for goblet squats.
   d.getElementById('histBtn').click();
-  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Progress,History,Session templates,Settings,Status');
+  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Progress,History,Weight rules,Session templates,Settings,Status');
+  click('.mitem b', 'Weight rules');
+  assert.match(d.querySelector('main').textContent, /Earned it\. Every set at the top of the range/);
+  assert.match(d.querySelector('main').textContent, /Barbell: 28\.5, 48\.5, 58\.5, 78\.5, 98\.5, 108\.5, 128\.5 lb/);
+  click('.back', '‹ More');
+
+  // Testing mode: saves to forge as a test session, which nothing else counts.
+  click('.mitem b', 'Settings');
+  d.querySelector('.check input').click();
+  assert.match(d.querySelector('main').textContent, /Settings/);
+  click('.tabs [data-s=A]', 'A');
+  assert.match(d.querySelector('.testbar').textContent, /Testing mode/);
+  click('#s-curl-1 .rir button', '1');
+  click('#s-curl-1 .ok', 'Done');
+  await sleep(1200);
+  const tst = await api('strength/sessions?source=test');
+  assert.equal(tst.length, 1);
+  assert.ok(tst[0].id.endsWith('-A-test'));
+  assert.ok(!(await api('strength/sessions?source=log')).some((x) => x.id.endsWith('-test')));
+  click('.testbar button', 'Turn off');
+  assert.ok(!d.querySelector('.testbar'), 'testing banner gone');
+  d.getElementById('histBtn').click();
   click('.mitem b', 'Progress');
   assert.ok(d.querySelector('#main .pcard') || d.querySelector('main .pcard'), 'progress shows a chart card per lift');
   assert.equal(d.querySelector('.pcard .phd b').textContent, 'Back squat');
   click('.back', '‹ More');
   click('.mitem b', 'Status');
-  for (let i = 0; i < 40 && !/connected/.test(d.querySelector('main').textContent); i++) await sleep(100);
+  for (let i = 0; i < 40 && !/Test sessions on forge/.test(d.querySelector('main').textContent); i++) await sleep(100);
   assert.match(d.querySelector('main').textContent, /✓ connected/);
+  click('.gear button', 'Delete test sessions');
+  click('.gear button', 'Tap again to delete 1');
+  for (let i = 0; i < 40 && (await api('strength/sessions?source=test')).length; i++) await sleep(100);
+  assert.equal((await api('strength/sessions?source=test')).length, 0);
   click('.back', '‹ More');
   click('.mitem b', 'Session templates');
   click('.pchips button', 'A');

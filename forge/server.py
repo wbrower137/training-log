@@ -10,6 +10,7 @@ API (JSON):
   PUT  /api/strength/sessions/{id}      upload a session from the phone (newer edit wins)
   GET  /api/strength/baseline           last imported (Fitbod) top set per exercise
   GET  /api/strength/history?source=S   best set per session per exercise (weight, reps, seconds), for progress charts
+  DELETE /api/strength/sessions/ID      remove a session logged on the phone (source log or test) and its sets
   GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
   GET  /api/settings/{key}              gym | templates | bands | ftp
   PUT  /api/settings/{key}
@@ -108,6 +109,11 @@ def save_session(conn, sid, doc):
             1 if s.get("warmup") else 0, s.get("t") if isinstance(s.get("t"), str) else None, band or None,
         ))
     app_state = {"extraSets": doc.get("extraSets") or {}}
+    ramps = doc.get("ramps") or {}
+    if not isinstance(ramps, dict) or len(ramps) > 40 or not all(isinstance(k, str) and ID_RE.match(k) and v is True for k, v in ramps.items()):
+        raise BadRequest("ramps must map exercise keys to true")
+    if ramps:
+        app_state["ramps"] = ramps
     closed = doc.get("closedAt")
     if closed is not None:
         if not isinstance(closed, str) or len(closed) > 40:
@@ -133,6 +139,20 @@ def save_session(conn, sid, doc):
         )
         conn.commit()
     return "saved", updated
+
+
+def delete_session(conn, sid):
+    """Only sessions logged on the phone; Fitbod imports are replaced by re-importing."""
+    with db.write_lock:
+        row = conn.execute("SELECT source FROM strength_sessions WHERE id = ?", (sid,)).fetchone()
+        if not row:
+            return "not found"
+        if row["source"] not in ("log", "test"):
+            raise BadRequest("only sessions logged on the phone can be deleted")
+        conn.execute("DELETE FROM strength_sets WHERE session_id = ?", (sid,))
+        conn.execute("DELETE FROM strength_sessions WHERE id = ?", (sid,))
+        conn.commit()
+    return "deleted"
 
 
 def list_sessions(conn, since=None, source=None, limit=None):
@@ -405,6 +425,11 @@ def make_handler(db_path, jobs):
                     if status == "saved":
                         jobs.mark_dirty()
                     return self._json(200, {"status": status, "updatedAt": stored})
+                if m and method == "DELETE":
+                    status = delete_session(conn, m.group(1))
+                    if status == "deleted":
+                        jobs.mark_dirty()
+                    return self._json(200 if status == "deleted" else 404, {"status": status})
                 if method == "GET" and url.path == "/api/peloton/workouts":
                     rows = conn.execute(
                         "SELECT * FROM peloton_workouts" + (" WHERE local_date >= ?" if since else "")
@@ -458,6 +483,9 @@ def make_handler(db_path, jobs):
 
         def do_POST(self):
             self._handle("POST")
+
+        def do_DELETE(self):
+            self._handle("DELETE")
 
     return Handler
 

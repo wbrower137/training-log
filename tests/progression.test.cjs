@@ -23,14 +23,42 @@ test('every set at the top with 2 left: one step up', () => {
   assert.deepStrictEqual([r.kind, r.w], ['up', 115]);
 });
 
-test('top of range but only 1 left: no step', () => {
-  assert.strictEqual(P.advise('bench', bar, [s('2026-12-08', 'bench', [[95, 8, 1], [95, 8, 2]])], opts('2026-12-10')), null);
+test('top of range but only 1 left: build, and say what earns the step', () => {
+  const r = P.advise('bench', bar, [s('2026-12-08', 'bench', [[95, 8, 1], [95, 8, 2]])], opts('2026-12-10'));
+  assert.deepStrictEqual([r.kind, r.w, r.title], ['build', 95, 'Building reps']);
+  assert.match(r.why, /only 1, 2 left\. 8 on every set with 2\+ left earns 115\./);
+});
+
+test('reps left not recorded: does not count toward a step', () => {
+  const r = P.advise('bench', bar, [s('2026-12-08', 'bench', [[95, 8, null], [95, 8, null]])], opts('2026-12-10'));
+  assert.strictEqual(r.kind, 'build');
+  assert.match(r.why, /wasn’t recorded/);
+});
+
+test('short of the top: build, with the reps to beat', () => {
+  const r = P.advise('bench', bar, [s('2026-12-08', 'bench', [[95, 6, 3], [95, 6, 2]])], opts('2026-12-10'));
+  assert.deepStrictEqual([r.kind, r.why], ['build', 'Last time 6, 6 reps. Get 8 on every set with 2+ left, then 115.']);
+});
+
+test('after Dec 20 the step needs only the 1–2 target for lifts that spare the spine', () => {
+  const at1 = (ex, d) => [s(d, ex, [[95, 8, 1], [95, 8, 1]])];
+  assert.strictEqual(P.advise('bench', bar, at1('bench', '2026-12-19'), opts('2026-12-21')).kind, 'build'); // logged under the 2 target
+  assert.strictEqual(P.advise('bench', bar, at1('bench', '2026-12-22'), opts('2026-12-24')).kind, 'up');
+  assert.strictEqual(P.advise('squat', bar, at1('squat', '2026-12-22'), opts('2026-12-24')).kind, 'build'); // spine: still 2
+});
+
+test('suggestions are rounded down to a load the gear makes', () => {
+  const snap = (d, w) => [...BAR].reverse().find((x) => x <= w) || BAR[0];
+  const o = Object.assign(opts('2026-12-10', BAR, {w: 100, reps: 6, date: '2026-12-06'}), {snap});
+  const r = P.advise('bench', bar, [], o);
+  assert.deepStrictEqual([r.kind, r.w], ['start', 95]);
+  assert.match(r.why, /Rounded down to 95/);
 });
 
 test('spine-loaded lifts wait 14 days between steps, others 7', () => {
   // Up to 95 on Dec 5, then every set at the top on Dec 12.
   const hist = (ex) => [s('2026-12-01', ex, [[75, 8, 2]]), s('2026-12-05', ex, [[95, 6, 2]]), s('2026-12-12', ex, [[95, 8, 2], [95, 8, 2]])];
-  assert.strictEqual(P.advise('squat', bar, hist('squat'), opts('2026-12-15')).kind, 'hold');  // 10 days at 95
+  assert.strictEqual(P.advise('squat', bar, hist('squat'), opts('2026-12-15')).kind, 'settle');  // 10 days at 95
   assert.strictEqual(P.advise('squat', bar, hist('squat'), opts('2026-12-19')).kind, 'up');    // 14 days
   assert.strictEqual(P.advise('bench', bar, hist('bench'), opts('2026-12-15')).kind, 'up');
 });
