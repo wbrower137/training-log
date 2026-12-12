@@ -107,6 +107,12 @@ def save_session(conn, sid, doc):
             _num(s.get("rir"), 0, 10), site, _num(pain.get("score") if isinstance(pain, dict) else None, 0, 5, True),
             1 if s.get("warmup") else 0, s.get("t") if isinstance(s.get("t"), str) else None, band or None,
         ))
+    app_state = {"extraSets": doc.get("extraSets") or {}}
+    closed = doc.get("closedAt")
+    if closed is not None:
+        if not isinstance(closed, str) or len(closed) > 40:
+            raise BadRequest("closedAt must be a timestamp")
+        app_state["closedAt"] = closed
     with db.write_lock:
         cur = conn.execute("SELECT updated_at FROM strength_sessions WHERE id = ?", (sid,)).fetchone()
         if cur and _ts(cur["updated_at"]) > _ts(updated):
@@ -117,7 +123,7 @@ def save_session(conn, sid, doc):
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (sid, date, doc.get("session") or doc.get("template"), doc.get("startedAt"), doc.get("finishedAt"),
              updated, json.dumps(doc.get("warm") or []), json.dumps(doc.get("swaps") or {}),
-             (doc.get("note") or "")[:4000], json.dumps({"extraSets": doc.get("extraSets") or {}}), source),
+             (doc.get("note") or "")[:4000], json.dumps(app_state), source),
         )
         conn.execute("DELETE FROM strength_sets WHERE session_id = ?", (sid,))
         conn.executemany(

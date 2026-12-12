@@ -97,6 +97,16 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual(s["app_state"], {"extraSets": {"curl": 1}})
         self.assertEqual(self.req("GET", "/api/strength/sessions?source=fitbod")[1], [])
 
+    def test_closed_out_session_keeps_its_close_time(self):
+        doc = {"date": "2026-12-12", "session": "A", "updatedAt": "2026-12-12T20:50:00Z",
+               "finishedAt": "2026-12-12T20:47:57Z", "closedAt": "2026-12-12T20:50:00Z",
+               "sets": [{"ex": "curl", "n": 1, "w": 25, "reps": 8, "rir": 2}]}
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-12-A", doc)[1]["status"], "saved")
+        s = self.req("GET", "/api/strength/sessions?source=log&limit=5")[1][0]
+        self.assertEqual(s["app_state"]["closedAt"], "2026-12-12T20:50:00Z")
+        doc["closedAt"] = {"x": 1}
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-12-A", doc)[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()

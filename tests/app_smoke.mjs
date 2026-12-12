@@ -42,11 +42,21 @@ try {
   assert.match(squat, /Last in Fitbod: 98.5 × 8/);
   assert.match(squat, /Starting from your last Fitbod top set/);
 
+  // Supersets are laid out by round: squat 1, pull-up 1, rest, squat 2, pull-up 2.
+  assert.ok(d.querySelector('.rounds #s-squat-1') && d.querySelector('.rounds #s-pullup-1'), 'pair 1 sets live in the rounds card');
+  const timerText = () => d.getElementById('timer').firstChild.nodeValue;
+  const timerLabel = () => d.getElementById('timerLabel').textContent;
+
   // Log a set with low-back pain.
-  click('#c-squat .painbtn', 'Pain?');
-  click('#c-squat .chips button', 'Low back');
-  click('#c-squat .chips button', '1');
-  click('#c-squat .ok', 'Done');
+  click('#s-squat-1 .painbtn', 'Pain?');
+  click('#s-squat-1 .chips button', 'Low back');
+  click('#s-squat-1 .chips button', '1');
+  click('#s-squat-1 .ok', 'Done');
+  assert.equal(timerText(), 'Go');
+  assert.match(timerLabel(), /^Now: .+ · set 1, no rest$/);
+  click('#s-pullup-1 .ok', 'Done');
+  assert.match(timerText(), /^[12]:\d\d$/);
+  assert.match(timerLabel(), /^Rest, then Back squat · set 2$/);
   await sleep(1500);
   let mine = await api('strength/sessions?source=log');
   assert.equal(mine[0].sets[0].pain_site, 'low_back');
@@ -54,18 +64,46 @@ try {
 
   // Offline: the set waits in the outbox, then uploads.
   offline = true;
-  click('#c-squat .ok', 'Done');
+  click('#s-squat-2 .ok', 'Done');
   await sleep(1200);
   assert.equal(w.TL.pending(), 1);
   offline = false;
   await w.TL.flushOutbox();
   mine = await api('strength/sessions?source=log');
-  assert.equal(mine[0].sets.length, 2);
+  assert.equal(mine[0].sets.length, 3);
   assert.equal(w.TL.pending(), 0);
+
+  // Timed set: 3-2-1 count-in on a full-screen timer, which Cancel closes.
+  click('#s-farmer-1 .tstart', '▶ Start 0:45 timer');
+  assert.equal(d.getElementById('ov').hidden, false);
+  assert.equal(d.getElementById('ovLab').textContent, 'Get ready');
+  assert.equal(d.getElementById('ovNum').textContent, '3');
+  click('#ovBtn', 'Cancel');
+  assert.equal(d.getElementById('ov').hidden, true);
+
+  // Finish, then close out: forge's copy is checked set by set and the screen starts fresh.
+  click('.finish .go', 'Finish session');
+  click('.summary .closeout', 'Close out');
+  for (let i = 0; i < 50 && !/closed out/.test(d.querySelector('main').textContent); i++) await sleep(100);
+  assert.match(d.querySelector('.summary').textContent, /^Workout A closed out\. Forge has all 3 sets ✓$/);
+  mine = await api('strength/sessions?source=log');
+  assert.ok(mine.find((x) => x.id === today + '-A').app_state.closedAt, 'forge stores the close-out time');
+  d.querySelector('.tabs [data-s=A]').click();
+  assert.match(d.querySelector('.banner').textContent, /already closed out today/);
+  assert.ok(!d.querySelector('.logged'), 'the closed session is not reopened');
 
   // Band chips on band-assisted pulls.
   d.querySelector('.tabs [data-s=B]').click();
-  assert.ok(d.querySelector('#c-chinup .chips button'), 'band chips on chin-ups');
+  assert.ok(d.querySelector('#s-chinup-1 .chips button'), 'band chips on chin-ups');
+
+  // Max-effort hold: count-in, then a stopwatch whose Stop fills in the seconds.
+  click('#s-hang-1 .tstart', '▶ Start stopwatch');
+  await sleep(4300);
+  assert.equal(d.getElementById('ovBtn').textContent, 'Stop');
+  click('#ovBtn', 'Stop');
+  assert.match(d.getElementById('ovNum').textContent, /^0:0[12] ✓$/);
+  click('#ovBtn', 'Close');
+  assert.match(d.querySelector('#s-hang-1 input[aria-label="seconds"]').value, /^[12]$/);
 
   // Template editor: swap the first A exercise for goblet squats.
   d.getElementById('histBtn').click();

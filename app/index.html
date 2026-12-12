@@ -110,7 +110,28 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .finish{display:grid;gap:10px}
 .finish textarea{width:100%;min-height:72px;border:1px solid var(--line);border-radius:12px;background:var(--field);padding:10px;font-size:16px}
 .finish .go{background:var(--green);color:#fff;font:700 22px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;min-height:56px}
-.summary{background:var(--greenbg);color:var(--green);border-radius:14px;padding:12px 14px;font-weight:600}
+.summary{background:var(--greenbg);color:var(--green);border-radius:14px;padding:12px 14px;font-weight:600;display:grid;gap:10px}
+.summary.warn{background:var(--field);color:var(--ink);border:1px solid var(--red)}
+.closeout{background:var(--ink);color:var(--bg);font:700 22px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;min-height:56px;width:100%}
+.rounds{gap:12px}
+.round{display:grid;gap:10px}
+.rtitle{display:flex;justify-content:space-between;align-items:baseline;font:700 15px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.round.done .rtitle{color:var(--green)}
+.rset{display:grid;gap:6px}
+.rname{font:700 19px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.rset.now .rname{color:var(--red)}
+.rset.now .rname::before{content:'\25B6\FE0E  '}
+.rset .set{border-top:0;padding-top:0}
+.restdiv{text-align:center;font:700 15px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);padding:8px 0}
+.tstart{justify-self:start;min-height:48px;padding:0 18px;font-weight:700;font-size:17px}
+.overlay{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;align-content:center;justify-items:center;gap:16px;padding:24px;text-align:center}
+.overlay[hidden]{display:none}
+.olab{font:700 24px/1.2 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.onum{font:700 min(38vw,38vh)/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+.onum.count{color:var(--red)}
+.onum.end{color:var(--green);font-size:min(22vw,22vh)}
+.overlay button{min-width:200px;min-height:60px;font-size:22px;font-weight:700}
+.overlay.flash{animation:pulse .6s 3}
 </style>
 <main id="main" aria-live="polite">
   <div class="banner" id="loading">Loading your log…</div>
@@ -132,6 +153,12 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
   <div><div class="timer" id="timer">—<small id="timerLabel">Rest</small></div><div class="save" id="save"></div></div>
   <button type="button" id="plus30">+30 s</button>
   <button type="button" id="skip">Skip</button>
+</div>
+<div class="overlay" id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+  <div class="olab" id="ovTitle"></div>
+  <div class="onum" id="ovNum"></div>
+  <div class="olab" id="ovLab" aria-live="polite"></div>
+  <button type="button" id="ovBtn">Cancel</button>
 </div>
 
 <style>
@@ -212,7 +239,7 @@ const EX = {
   sideplank: {name: 'Side plank', kind: 'time', sec: 30, side: true},
   hammer: {name: 'Hammer curl', kind: 'db', rep: [8, 12]},
   reardelt: {name: 'Rear-delt raise', kind: 'db', rep: [10, 15], note: 'Bent over, light, slow'},
-  hang: {name: 'Dead hang', kind: 'time', sec: 30, note: 'Hold as long as you can · log the seconds'},
+  hang: {name: 'Dead hang', kind: 'time', sec: 30, max: true, note: 'Hold as long as you can · log the seconds'},
   // swap-ins
   goblet: {name: 'Goblet squat', kind: 'db', rep: [8, 12], note: 'One dumbbell held at the chest'},
   frontsquat: {name: 'Front squat', kind: 'bar', rep: [5, 8], note: 'Bar on the front of the shoulders'},
@@ -339,6 +366,9 @@ let cur = null;          // current workout doc data
 let ui = {};             // `${ex}|${n}` -> {w, reps, sec, rir, editing}
 const warmHas = (i) => (cur.warm || []).includes(WARM[i]);
 let warmOpen = null; // null: open until the first set is logged; otherwise whatever you last chose
+let closeNote = null; // what forge said when you closed out, shown until you start logging again
+let repeatNote = false; // today's session of this kind is already closed out
+const sessName = (s) => (s === 'Full' ? 'Full workout' : 'Workout ' + s);
 const swapOpen = {};
 const formOpen = {};
 let view = 'log';
@@ -425,6 +455,38 @@ async function flush() {
   }
 }
 
+// ---- sound ----
+// iOS lets a page make sound only after a tap, so each tap that can lead to a timer calls audioOn().
+// On an iPhone this audio mixes with music and podcasts and, like game sounds, obeys the silent switch.
+let actx = null;
+function audioOn() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== 'running') actx.resume();
+  } catch (e) { actx = null; }
+}
+function tone(freq, at, dur, vol) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g);
+  g.connect(actx.destination);
+  o.start(at);
+  o.stop(at + dur + 0.05);
+}
+function sound(kind) {
+  if (!actx || actx.state !== 'running') return;
+  try {
+    const t = actx.currentTime + 0.02;
+    if (kind === 'tick') tone(660, t, 0.15, 0.35);
+    else if (kind === 'go') { tone(990, t, 0.4, 0.4); tone(1980, t, 0.25, 0.1); }
+    else { tone(784, t, 0.7, 0.35); tone(1175, t + 0.18, 0.9, 0.3); tone(1568, t + 0.36, 1.2, 0.25); } // chime: G5 D6 G6
+  } catch (e) {}
+}
+
 // ---- rest timer ----
 let restEnd = 0, restTick = null, wakeLock = null;
 const bar = document.getElementById('bar');
@@ -441,13 +503,13 @@ function startRest(sec, label) {
   const tick = () => {
     const left = Math.max(0, Math.round((restEnd - Date.now()) / 1000));
     t.firstChild.nodeValue = Math.floor(left / 60) + ':' + pad(left % 60);
-    if (left <= 0) { clearInterval(restTick); t.classList.add('zero'); t.firstChild.nodeValue = 'Go'; bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash'); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {} }
+    if (left <= 0) { clearInterval(restTick); t.classList.add('zero'); t.firstChild.nodeValue = 'Go'; bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash'); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {} sound('chime'); }
   };
   tick();
   restTick = setInterval(tick, 250);
 }
-document.getElementById('plus30').addEventListener('click', () => { if (restEnd) { restEnd = Math.max(restEnd, Date.now()) + 30000; } else startRest(30); });
-document.getElementById('skip').addEventListener('click', () => { clearInterval(restTick); restEnd = 0; const t = document.getElementById('timer'); t.firstChild.nodeValue = 'Go'; t.classList.add('zero'); });
+document.getElementById('plus30').addEventListener('click', () => { audioOn(); if (restEnd) { restEnd = Math.max(restEnd, Date.now()) + 30000; } else startRest(30); });
+document.getElementById('skip').addEventListener('click', () => { audioOn(); clearInterval(restTick); restEnd = 0; const t = document.getElementById('timer'); t.firstChild.nodeValue = 'Go'; t.classList.add('zero'); });
 async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view === 'log') keepAwake(); });
 
@@ -460,7 +522,17 @@ function order() {
   }
   return out;
 }
-function nextPending() { return order().find((o) => !logged(o.ex, o.n)) || null; }
+// What's next: stay in the block you're working in (the partner's set in this round first), then move on.
+let lastLogged = null;
+function nextPending() {
+  const open = order().filter((o) => !logged(o.ex, o.n));
+  if (lastLogged) {
+    const here = open.filter((o) => o.block === lastLogged.block);
+    const pick = here.find((o) => o.n <= lastLogged.n) || here[0];
+    if (pick) return pick;
+  }
+  return open[0] || null;
+}
 
 // ---- render ----
 function render() {
@@ -469,7 +541,9 @@ function render() {
   main.replaceChildren();
   if (view === 'hist') return renderHistory();
   const nx = nextPending();
-  if (cur.finishedAt) main.append(el('div', {class: 'summary', text: 'Finished ' + new Date(cur.finishedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + (cur.sets || []).length + ' sets logged. You can still edit below.'}));
+  if (closeNote) main.append(el('div', {class: 'summary' + (closeNote.ok ? '' : ' warn'), role: 'status', text: closeNote.text}));
+  else if (repeatNote && !(cur.sets || []).length) main.append(el('div', {class: 'banner', text: sessName(cur.session) + ' is already closed out today. Anything you log here starts a second session.'}));
+  if (cur.finishedAt) main.append(el('div', {class: 'summary'}, el('div', {text: 'Finished ' + new Date(cur.finishedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + (cur.sets || []).length + ' sets logged. Review or edit below, then close out.'}), el('button', {type: 'button', class: 'closeout', text: 'Close out', onclick: closeOut})));
   const done = WARM.filter((_, i) => warmHas(i)).length;
   const warm = el('details', {class: 'warm', open: (warmOpen != null ? warmOpen : !(cur.sets || []).length) ? true : false}, el('summary', {text: 'Warm-up + McGill Big 3 · 6 min' + (done ? ' · ' + done + ' of ' + WARM.length + ' done' : '')}));
   warm.addEventListener('toggle', () => { warmOpen = warm.open; });
@@ -479,19 +553,24 @@ function render() {
   main.append(warm);
   for (const b of plan()) {
     const blk = el('section', {class: 'block'});
-    blk.append(el('div', {class: 'blabel'}, el('span', {text: b.l}), el('span', {text: b.r ? 'Rest ' + (b.r >= 60 ? (b.r / 60) + ' min' : b.r + ' s') + ' after each round' : ''})));
-    for (const [o, n] of b.x) blk.append(renderCard(o, n, b, nx));
+    const paired = b.x.length > 1;
+    blk.append(el('div', {class: 'blabel'}, el('span', {text: b.l + (paired ? ' · superset' : '')}), el('span', {text: b.r ? 'Rest ' + restTxt(b.r) + (paired ? ' after each round' : ' between sets') : ''})));
+    for (const [o, n] of b.x) blk.append(renderCard(o, n, b, nx, paired));
+    if (paired) blk.append(renderRounds(b, nx));
     main.append(blk);
   }
   main.append(renderFinish());
 }
 
-function renderCard(orig, base, block, nx) {
+const restTxt = (r) => (r >= 60 ? (r / 60) + ' min' : r + ' s');
+
+// In a superset the cards hold the exercise details; the sets are laid out by round below them.
+function renderCard(orig, base, block, nx, headOnly) {
   const ex = eff(orig);
   const d = EX[ex];
   const total = setsFor(ex, base);
   const doneAll = Array.from({length: total}, (_, i) => logged(ex, i + 1)).every(Boolean);
-  const card = el('article', {class: 'card' + (nx && nx.ex === ex ? ' next' : '') + (doneAll ? ' done' : ''), id: 'c-' + ex});
+  const card = el('article', {class: 'card' + (nx && nx.ex === ex && !headOnly ? ' next' : '') + (doneAll ? ' done' : ''), id: 'c-' + ex});
   const target = (isTime(d) ? base + ' × ' + d.sec + ' s' : base + ' × ' + (d.rep[0] === d.rep[1] ? d.rep[0] : d.rep[0] + '–' + d.rep[1])) + (d.side ? ' / side' : '');
   const anyLogged = (cur.sets || []).some((s) => s.ex === ex);
   const head = el('div', {class: 'chead'}, el('div', {class: 'ex', text: d.name}));
@@ -519,9 +598,26 @@ function renderCard(orig, base, block, nx) {
     const arrow = {up: '↑', down: '↓', restart: '↓', hold: '→', start: '→', ceiling: '■', stall: '■'}[sug.kind] || '→';
     card.append(el('div', {class: 'meta' + (sug.kind === 'ceiling' || sug.kind === 'stall' ? ' flag' : ''), text: arrow + ' ' + fmtW(sug.w) + ' lb today: ' + sug.why}));
   }
-  for (let n = 1; n <= total; n++) card.append(renderSet(ex, n, block));
+  if (!headOnly) for (let n = 1; n <= total; n++) card.append(renderSet(ex, n, block));
   card.append(el('button', {type: 'button', class: 'addset', text: '+ Add a set', onclick: () => { cur.extraSets = cur.extraSets || {}; cur.extraSets[ex] = (cur.extraSets[ex] || 0) + 1; queueSave(); render(); }}));
   return card;
+}
+
+// Superset rounds: one set of each exercise, back to back, then the block's rest.
+function renderRounds(b, nx) {
+  const box = el('article', {class: 'card rounds'});
+  const exs = b.x.map(([o, n]) => [eff(o), n]);
+  const max = Math.max(...exs.map(([ex, n]) => setsFor(ex, n)));
+  for (let r = 1; r <= max; r++) {
+    const these = exs.filter(([ex, n]) => r <= setsFor(ex, n));
+    const done = these.every(([ex]) => logged(ex, r));
+    const round = el('section', {class: 'round' + (done ? ' done' : '')});
+    round.append(el('div', {class: 'rtitle'}, el('span', {text: 'Round ' + r + ' of ' + max}), el('span', {text: done ? 'Done ✓' : these.length > 1 ? 'No rest between' : ''})));
+    for (const [ex] of these) round.append(el('div', {class: 'rset' + (nx && nx.ex === ex && nx.n === r ? ' now' : '')}, el('div', {class: 'rname', text: EX[ex].name}), renderSet(ex, r, b)));
+    box.append(round);
+    if (r < max && b.r) box.append(el('div', {class: 'restdiv', text: 'Rest ' + restTxt(b.r)}));
+  }
+  return box;
 }
 
 // Shrinks a number box's font until its value fits (128.5 on a narrow phone, say).
@@ -551,7 +647,7 @@ function renderSet(ex, n, block) {
   const d = EX[ex];
   const s = logged(ex, n);
   const u = initUi(ex, n);
-  const wrap = el('div', {class: 'set'});
+  const wrap = el('div', {class: 'set', id: 's-' + ex + '-' + n});
   if (s && !u.editing) {
     const val = (s.w != null && hasW(d) ? fmtW(s.w) + (d.kind === 'plate' && !s.w ? ' (bw)' : ' lb') + ' × ' : '') + (s.sec != null ? s.sec + ' s' : s.reps) + (d.side ? ' / side' : '') + (s.rir != null ? '  ·  ' + (s.rir >= 4 ? '4+' : s.rir) + ' left' : '') + (s.band ? '  ·  ' + s.band : '') + (s.pain ? '  ·  pain: ' + siteLabel(s.pain.site) + ' ' + s.pain.score + '/5' : '');
     wrap.append(el('div', {class: 'logged'}, el('span', {class: 'lab', text: String(n)}), el('span', {class: 'val', text: '✓ ' + val}), el('button', {type: 'button', text: 'Edit', onclick: () => { Object.assign(u, {w: s.w, reps: s.reps, sec: s.sec, rir: s.rir, pain: s.pain || null, band: s.band, editing: true}); render(); }})));
@@ -563,6 +659,7 @@ function renderSet(ex, n, block) {
   if (isTime(d)) line.append(stepper(u.sec, 'seconds', () => { u.sec = Math.max(5, (u.sec || 0) - 5); render(); }, () => { u.sec = (u.sec || 0) + 5; render(); }, (v) => { u.sec = v; }, 'numeric'));
   else line.append(stepper(u.reps, 'reps' + (d.side ? ' / side' : ''), () => { u.reps = Math.max(0, (u.reps || 0) - 1); render(); }, () => { u.reps = (u.reps || 0) + 1; render(); }, (v) => { u.reps = v; }, 'numeric'));
   wrap.append(line);
+  if (isTime(d)) wrap.append(el('button', {type: 'button', class: 'tstart', text: '▶ Start ' + (d.max ? 'stopwatch' : fmtSec(Math.round(+u.sec || d.sec)) + ' timer' + (d.side ? ', each side' : '')), onclick: () => runTimer(ex, n, u)}));
   if (d.kind === 'band') wrap.append(renderBand(u));
   wrap.append(renderPain(ex + '|' + n, u));
   const rir = el('div', {class: 'rir', role: 'group', 'aria-label': 'Reps left in the tank'});
@@ -583,6 +680,8 @@ function doSwap(orig, k) {
 }
 
 function logSet(ex, n, block) {
+  audioOn();
+  closeNote = null;
   const d = EX[ex];
   const u = ui[ex + '|' + n];
   const rec = {ex, n, w: hasW(d) ? (u.w == null ? null : +u.w) : null, reps: isTime(d) ? null : (u.reps == null ? null : +u.reps), sec: isTime(d) ? (u.sec == null ? null : +u.sec) : null, rir: u.rir, t: new Date().toISOString()};
@@ -598,14 +697,15 @@ function logSet(ex, n, block) {
   queueSave();
   keepAwake();
   if (!wasEdit) {
+    lastLogged = {block, n};
     const nx = nextPending();
-    const sameBlockNext = nx && nx.block === block && nx.n === n;
-    if (sameBlockNext) startRest(0, 'Next: ' + EX[nx.ex].name);
-    else startRest(block.r, nx ? 'Then: ' + EX[nx.ex].name : 'Last set done');
+    const sameBlockNext = nx && nx.block === block && nx.n <= n;
+    if (sameBlockNext) startRest(0, 'Now: ' + EX[nx.ex].name + ' · set ' + nx.n + ', no rest');
+    else startRest(block.r, nx ? 'Rest, then ' + EX[nx.ex].name + ' · set ' + nx.n : 'Last set done');
   }
   render();
   const nx2 = nextPending();
-  if (nx2 && !wasEdit) { const c = document.getElementById('c-' + nx2.ex); if (c) c.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+  if (nx2 && !wasEdit) { const c = document.getElementById('s-' + nx2.ex + '-' + nx2.n) || document.getElementById('c-' + nx2.ex); if (c) c.scrollIntoView({block: 'center', behavior: 'smooth'}); }
 }
 
 function renderFinish() {
@@ -615,7 +715,97 @@ function renderFinish() {
   ta.addEventListener('change', () => { cur.note = ta.value; queueSave(); });
   box.append(ta);
   box.append(el('button', {type: 'button', class: 'go', text: cur.finishedAt ? 'Update finished session' : 'Finish session', onclick: () => { cur.finishedAt = new Date().toISOString(); queueSave(); clearInterval(restTick); bar.hidden = true; render(); window.scrollTo({top: 0, behavior: 'smooth'}); }}));
+  if (cur.finishedAt) box.append(el('button', {type: 'button', class: 'closeout', text: 'Close out', onclick: closeOut}));
   return box;
+}
+
+// Close out: save, ask forge for its copy, compare it set by set, then start fresh.
+// A closed session stays in History; opening the same workout again today starts a second one.
+async function closeOut(e) {
+  if (e && e.target) { e.target.disabled = true; e.target.textContent = 'Checking forge…'; }
+  cur.closedAt = new Date().toISOString();
+  if (!cur.finishedAt) cur.finishedAt = cur.closedAt;
+  queueSave();
+  clearTimeout(saveTimer);
+  const done = JSON.parse(JSON.stringify(cur));
+  const i = workouts.findIndex((w) => w.id === done.id);
+  if (i >= 0) workouts[i] = done; else workouts.unshift(done);
+  if (db) { await flush(); for (let k = 0; k < 40 && (saving || dirty); k++) await new Promise((r) => setTimeout(r, 200)); }
+  const head = sessName(done.session) + ' closed out. ';
+  const keep = ' This phone keeps a copy and keeps sending it until forge has it.';
+  try {
+    if (!db || dirty) throw new Error('not sent');
+    const r = await fetch('api/strength/sessions?since=' + done.date + '&source=log', {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const s = (await r.json()).find((x) => x.id === done.id);
+    const key = (x) => [x.ex, x.n, x.w == null ? '' : +x.w, x.reps == null ? '' : +x.reps, x.sec == null ? '' : +x.sec].join('|');
+    const mine = done.sets.map(key).sort().join(',');
+    const theirs = s ? TL.fromServer(s).sets.map(key).sort().join(',') : null;
+    if (s && mine === theirs && s.app_state && s.app_state.closedAt) closeNote = {ok: true, text: head + 'Forge has all ' + done.sets.length + ' sets ✓'};
+    else closeNote = {ok: false, text: head + (s ? 'Forge has ' + s.sets.length + ' of ' + done.sets.length + ' sets so far.' : 'Forge doesn’t have it yet.') + keep};
+  } catch (err) {
+    closeNote = {ok: false, text: head + 'Couldn’t reach forge to check.' + keep};
+  }
+  clearInterval(restTick); restEnd = 0; bar.hidden = true;
+  openSession(defaultSession(), true);
+}
+
+// ---- timed sets: 3-2-1, then a big countdown (a stopwatch for max-effort holds) ----
+const fmtSec = (s) => Math.floor(s / 60) + ':' + pad(s % 60);
+let workTick = null, workClose = null;
+function runTimer(ex, n, u) {
+  audioOn();
+  keepAwake();
+  clearInterval(restTick); restEnd = 0;
+  const d = EX[ex];
+  const sec = Math.max(1, Math.round(+u.sec || d.sec || 30));
+  const phases = [{lab: 'Get ready', sec: 3, count: true}];
+  if (d.max) phases.push({lab: 'Hold · tap Stop when you let go', up: true});
+  else if (d.side) phases.push({lab: 'Side 1', sec}, {lab: 'Switch sides', sec: 5, count: true}, {lab: 'Side 2', sec});
+  else phases.push({lab: 'Go', sec});
+  const ov = document.getElementById('ov'), num = document.getElementById('ovNum'), lab = document.getElementById('ovLab'), btn = document.getElementById('ovBtn');
+  document.getElementById('ovTitle').textContent = d.name + ' · set ' + n;
+  ov.classList.remove('flash');
+  ov.hidden = false;
+  let i = -1, start = 0, end = 0, shown = null;
+  const close = () => {
+    clearInterval(workTick); clearTimeout(workClose); workTick = null;
+    ov.hidden = true; btn.onclick = null;
+    render();
+    const s = document.getElementById('s-' + ex + '-' + n);
+    if (s) s.scrollIntoView({block: 'center'});
+  };
+  const complete = (text) => {
+    clearInterval(workTick); workTick = null;
+    num.className = 'onum end'; num.textContent = text; lab.textContent = 'Now tap Done to log it';
+    sound('chime');
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+    void ov.offsetWidth; ov.classList.add('flash');
+    btn.textContent = 'Close'; btn.onclick = close;
+    workClose = setTimeout(close, 3000);
+  };
+  const next = () => {
+    i++;
+    if (i >= phases.length) return complete('Done ✓');
+    const p = phases[i];
+    lab.textContent = p.lab; start = Date.now(); end = p.up ? 0 : start + p.sec * 1000; shown = null;
+    num.className = 'onum' + (p.count ? ' count' : '');
+    if (!p.count) sound('go');
+    if (p.up) { btn.textContent = 'Stop'; btn.onclick = () => { const s = Math.max(1, Math.round((Date.now() - start) / 1000)); u.sec = s; complete(fmtSec(s) + ' ✓'); }; }
+    else { btn.textContent = 'Cancel'; btn.onclick = close; }
+  };
+  const tick = () => {
+    const p = phases[i];
+    if (!p) return;
+    if (p.up) { const s = Math.floor((Date.now() - start) / 1000); if (s !== shown) { shown = s; num.textContent = fmtSec(s); } return; }
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left <= 0) { next(); return tick(); }
+    if (left !== shown) { shown = left; num.textContent = p.count ? String(left) : fmtSec(left); if (p.count || left <= 3) sound('tick'); }
+  };
+  clearInterval(workTick); clearTimeout(workClose);
+  next();
+  workTick = setInterval(tick, 100);
+  tick();
 }
 
 function renderBand(u) {
@@ -841,13 +1031,17 @@ function downloadCsv(e) {
 }
 
 // ---- session switching ----
-function openSession(s) {
+function openSession(s, keepNote) {
+  if (!keepNote) closeNote = null;
+  lastLogged = null;
   warmOpen = null;
   session = s;
   view = 'log';
   ui = {};
   for (const k of Object.keys(swapOpen)) delete swapOpen[k];
-  const id = today + '-' + s;
+  let id = today + '-' + s, k = 1;
+  while (workouts.some((w) => w.id === id && w.closedAt)) id = today + '-' + s + '-' + (++k);
+  repeatNote = k > 1;
   const existing = workouts.find((w) => w.id === id);
   const draft = lsGet('gymlog-draft');
   if (existing) cur = JSON.parse(JSON.stringify(existing));

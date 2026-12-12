@@ -42,7 +42,7 @@
     const planned = {};
     for (const [orig, alt] of Object.entries(doc.swaps || {})) planned[alt] = orig;
     return {
-      date: doc.date, session: doc.session, startedAt: doc.startedAt, finishedAt: doc.finishedAt, updatedAt: doc.updatedAt,
+      date: doc.date, session: doc.session, startedAt: doc.startedAt, finishedAt: doc.finishedAt, closedAt: doc.closedAt || null, updatedAt: doc.updatedAt,
       note: doc.note || '', swaps: doc.swaps || {}, warm: doc.warm || [], extraSets: doc.extraSets || {},
       sets: (doc.sets || []).map((s) => ({ex: s.ex, planned: planned[s.ex] || null, n: s.n, w: s.w, reps: s.reps, sec: s.sec,
         rir: s.rir, pain: s.pain || null, band: s.band || null, t: s.t})),
@@ -51,7 +51,7 @@
 
   function fromServer(s) {
     return {
-      id: s.id, date: s.date, session: s.template, startedAt: s.started_at, finishedAt: s.finished_at, updatedAt: s.updated_at,
+      id: s.id, date: s.date, session: s.template, startedAt: s.started_at, finishedAt: s.finished_at, closedAt: (s.app_state || {}).closedAt || null, updatedAt: s.updated_at,
       note: s.note || '', swaps: s.swaps || {}, warm: s.warmup || [], extraSets: (s.app_state || {}).extraSets || {},
       sets: (s.sets || []).map((x) => {
         const o = {ex: x.exercise, n: x.set_no, w: x.weight_lb, reps: x.reps, sec: x.seconds, rir: x.rir, t: x.logged_at};
