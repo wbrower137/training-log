@@ -27,8 +27,23 @@ Weeks run Monday to Sunday in local time. Weeks with no training appear as zeros
 | `z2_s` | Seconds with 30-second average power between 56% and 75% of FTP |
 | `vo2_session` | 1 if `vo2_s` is at least 8 minutes. A 4×4 at 107–114% of FTP gives about 14 minutes |
 | `rides`, `ride_min` | Rides of 20 minutes or more, and their minutes |
-| `vo2_sessions`, `vo2_min`, `z2_min` | Weekly sums of the above |
+| `vo2_sessions`, `vo2_min` | Weekly sums of the above |
+| `z2_min` | Ride `z2_s` plus the zone 2 time of heart rate recordings (below), in minutes |
 | `best_180s_w`, `best_1200s_w` | Best 3-minute and 20-minute average power that week |
+
+### Heart rate recordings (`cardio/hr_sessions.csv`)
+
+Recordings from the Cardio iPhone app (`ios/`): yard work, walks, anything off the bike, with a heart rate strap. Each stores the strap's reading about once a second and the beat-to-beat intervals it sent (`cardio/hr_streams/`).
+
+| Column | Definition |
+|---|---|
+| `max_hr_used` | The max heart rate set in the gym log (More › Settings), or the app's value if that isn't set |
+| `z1_s` … `z5_s` | Seconds in Peloton's heart rate zones: under 65% of max HR, 65–75%, 75–85%, 85–95%, 95% and up. Each reading counts until the next one, but at most 5 seconds |
+| `no_contact_s` | Seconds the strap reported no skin contact; not in any zone |
+| `in_ride_s` | Seconds that overlap a Peloton ride; left out of the zones so a ride recorded both ways counts once |
+| `hr_sessions`, `hr_min`, `hr_z2_min` | Weekly count, minutes and zone 2 minutes of recordings; `hr_z2_min` is also in `z2_min` |
+
+Zone 2 by heart rate and zone 2 by power measure different things; `z2_min` adds them because both stand for easy aerobic time, and `hr_z2_min` keeps the heart rate share visible.
 
 ## Weekly status
 

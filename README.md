@@ -21,6 +21,7 @@ Nothing here depends on a vendor at run time. The code runs on a home Linux serv
 | 2 | Phone logger: templates you can edit, exercise library with swaps and form cues, offline-first sync, pain button, assisted/unassisted marker for pull-ups, load suggestions ([rules](docs/progression.md)); Fitbod history import | Built |
 | 3 | Weekly metrics with written [definitions](docs/metrics.md), exported after every change; [review](docs/review.md) inputs and format | Built |
 | 4 | Supersets laid out by round, set timers and chimes, close-out with a set-by-set check against forge; Progress charts for every lift, weekly History, Status with the build stamp | Built |
+| 5 | Heart rate recordings off the bike: the Cardio iPhone app ([`ios/`](ios/README.md)) records a Bluetooth strap with the phone locked and uploads to forge; zone 2 time joins the weekly total | First version |
 | Later | Oura activity | Not started |
 
 Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; this repository holds code only and never contains training data.

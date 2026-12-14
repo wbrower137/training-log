@@ -120,6 +120,32 @@ CREATE TABLE IF NOT EXISTS ride_zones (
   PRIMARY KEY (workout_id, ftp)
 );
 
+-- Heart rate recordings from the phone's Cardio app (yard work, walks: anything off the bike).
+CREATE TABLE IF NOT EXISTS hr_sessions (
+  id          TEXT PRIMARY KEY,            -- the app's recording id
+  started_at  TEXT NOT NULL,               -- ISO 8601 with offset
+  ended_at    TEXT NOT NULL,
+  local_date  TEXT NOT NULL,               -- YYYY-MM-DD on the phone when it started
+  activity    TEXT NOT NULL,
+  device      TEXT,                        -- the strap's Bluetooth name, e.g. M7-12345
+  note        TEXT,
+  app_max_hr  INTEGER,                     -- the max HR the app had; zones use the gym log's setting first
+  n_samples   INTEGER NOT NULL,
+  avg_hr      REAL,
+  peak_hr     INTEGER,
+  received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hr_sessions_date ON hr_sessions (local_date);
+
+CREATE TABLE IF NOT EXISTS hr_samples (
+  session_id TEXT NOT NULL,
+  t_ms       INTEGER NOT NULL,             -- milliseconds since started_at
+  bpm        INTEGER NOT NULL,
+  rr_ms      TEXT,                         -- beat-to-beat intervals sent with this sample, space-separated
+  contact    INTEGER,                      -- 1 skin contact, 0 none, NULL not reported
+  PRIMARY KEY (session_id, t_ms)
+);
+
 CREATE TABLE IF NOT EXISTS sync_runs (
   id          INTEGER PRIMARY KEY,
   source      TEXT NOT NULL,               -- peloton | export | backup

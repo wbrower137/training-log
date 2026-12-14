@@ -11,8 +11,13 @@ API (JSON):
   GET  /api/strength/baseline           last imported (Fitbod) top set per exercise
   GET  /api/strength/history?source=S   best set per session per exercise (weight, reps, seconds), for progress charts
   DELETE /api/strength/sessions/ID      remove a session logged on the phone (source log or test) and its sets
+  GET  /api/hr/sessions?since=&limit=   heart rate recordings from the Cardio app, newest first, with zone seconds
+  GET  /api/hr/sessions/ID              one recording with its samples
+  PUT  /api/hr/sessions/ID              store or replace a recording (see forge/hr.py for the shape)
+  DELETE /api/hr/sessions/ID
+  GET  /api/hr/activities               activity names, most recently used first
   GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
-  GET  /api/settings/{key}              gym | templates | bands | ftp
+  GET  /api/settings/{key}              gym | templates | bands | ftp | maxhr
   PUT  /api/settings/{key}
   GET  /api/peloton/workouts?since=D    Peloton workout summaries
   POST /api/sync/peloton                run a Peloton sync now
@@ -33,7 +38,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from . import config, db, export, metrics, sync_peloton
+from . import config, db, export, hr, metrics, sync_peloton
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
@@ -43,7 +48,8 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PAIN_SITES = {"neck", "upper_back", "low_back", "other"} | {
     f"{part}_{side}" for part in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle") for side in ("left", "right")}
 MAX_BODY = 1_000_000
-SETTING_KEYS = {"gym", "templates", "bands", "ftp"}
+MAX_HR_BODY = 12_000_000   # a long heart rate recording
+SETTING_KEYS = {"gym", "templates", "bands", "ftp", "maxhr"}
 SOURCE_RE = re.compile(r"^[a-z]{1,20}$")
 
 
@@ -374,9 +380,9 @@ def make_handler(db_path, jobs):
             self.end_headers()
             self.wfile.write(body)
 
-        def _body(self):
+        def _body(self, limit=MAX_BODY):
             n = int(self.headers.get("Content-Length") or 0)
-            if n > MAX_BODY:
+            if n > limit:
                 raise BadRequest("body too large")
             try:
                 return json.loads(self.rfile.read(n) or b"null")
@@ -419,6 +425,30 @@ def make_handler(db_path, jobs):
                     put_setting(conn, m.group(1), self._body())
                     jobs.mark_dirty()
                     return self._json(200, {"status": "saved"})
+                if method == "GET" and url.path == "/api/hr/sessions":
+                    since = q.get("since")
+                    if since and not DATE_RE.match(since):
+                        raise BadRequest("since must be YYYY-MM-DD")
+                    lim = q.get("limit")
+                    return self._json(200, hr.sessions(conn, since, int(lim) if lim and lim.isdigit() else None))
+                if method == "GET" and url.path == "/api/hr/activities":
+                    return self._json(200, hr.activities(conn))
+                m = re.match(r"^/api/hr/sessions/([^/]+)$", url.path)
+                if m and method == "GET":
+                    d = hr.one(conn, m.group(1))
+                    return self._json(200 if d else 404, d or {"status": "not found"})
+                if m and method == "PUT":
+                    try:
+                        n = hr.save(conn, m.group(1), self._body(MAX_HR_BODY))
+                    except hr.BadRecording as e:
+                        raise BadRequest(str(e)) from None
+                    jobs.mark_dirty()
+                    return self._json(200, {"status": "saved", "samples": n})
+                if m and method == "DELETE":
+                    n = hr.delete(conn, m.group(1))
+                    if n:
+                        jobs.mark_dirty()
+                    return self._json(200 if n else 404, {"status": "deleted" if n else "not found"})
                 m = re.match(r"^/api/strength/sessions/([^/]+)$", url.path)
                 if m and method == "PUT":
                     status, stored = save_session(conn, m.group(1), self._body())

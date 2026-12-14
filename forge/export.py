@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, db, metrics
+from . import config, db, hr, metrics
 
 SESSION_COLS = ["id", "date", "template", "started_at", "finished_at", "updated_at", "warmup", "swaps", "note", "source"]
 SET_COLS = ["date", "session_id", "template", "exercise", "planned_exercise", "set_no", "weight_lb", "reps", "seconds",
@@ -82,6 +82,21 @@ def write_files(conn, repo: Path) -> int:
         changed += _write_if_changed(path, _csv(SAMPLE_COLS, rows))
     for old in (repo / "cardio" / "streams").glob("*/*.csv"):  # workouts since removed from the store
         if old not in wanted:
+            old.unlink()
+            changed += 1
+    recs = hr.sessions(conn)
+    if recs:
+        cols = ["id", "local_date", "started_at", "ended_at", "duration_s", "activity", "device", "n_samples", "avg_hr",
+                "peak_hr", "max_hr_used", "z1_s", "z2_s", "z3_s", "z4_s", "z5_s", "no_contact_s", "in_ride_s", "note"]
+        changed += _write_if_changed(repo / "cardio" / "hr_sessions.csv", _csv(cols, sorted(recs, key=lambda r: r["started_at"])))
+    kept = set()
+    for r in recs:
+        path = repo / "cardio" / "hr_streams" / r["local_date"][:4] / f"{r['local_date']}_{r['id'][:8]}.csv"
+        kept.add(path)
+        rows = conn.execute("SELECT t_ms, bpm, rr_ms, contact FROM hr_samples WHERE session_id = ? ORDER BY t_ms", (r["id"],)).fetchall()
+        changed += _write_if_changed(path, _csv(["t_ms", "bpm", "rr_ms", "contact"], rows))
+    for old in (repo / "cardio" / "hr_streams").glob("*/*.csv"):
+        if old not in kept:
             old.unlink()
             changed += 1
     weeks = metrics.weekly(conn)

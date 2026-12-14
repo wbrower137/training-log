@@ -1,0 +1,5 @@
+Cardio.xcodeproj/
+Cardio/Info.plist
+build/
+DerivedData/
+*.xcuserstate

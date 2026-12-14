@@ -10,7 +10,7 @@ import re
 import sys
 from datetime import date, timedelta
 
-from . import config, db
+from . import config, db, hr
 from .sync_peloton import per_second
 
 MAIN_LIFTS = ("squat", "bench", "rdl", "dbrow", "landminepress", "hipthrust")
@@ -134,6 +134,7 @@ def weekly(conn, through=None):
                         **{f"e1rm_{x}": None for x in MAIN_LIFTS},
                         **{f"pain_{p}": 0 for p in PAIN_SITES}, "pain_other": 0,
                         "rides": 0, "ride_min": 0, "vo2_sessions": 0, "vo2_min": 0, "z2_min": 0,
+                        "hr_sessions": 0, "hr_min": 0, "hr_z2_min": 0,
                         "best_180s_w": None, "best_1200s_w": None}
         return weeks[k]
 
@@ -175,6 +176,14 @@ def weekly(conn, through=None):
         for k in ("best_180s_w", "best_1200s_w"):
             if r[k] is not None:
                 row[k] = r[k] if row[k] is None else max(row[k], r[k])
+
+    # Heart rate recordings from the Cardio app add their zone 2 time (by heart rate) to the week's z2_min.
+    for s in hr.sessions(conn):
+        row = wk(s["local_date"])
+        row["hr_sessions"] += 1
+        row["hr_min"] += round(s["duration_s"] / 60)
+        row["hr_z2_min"] += round(s["z2_s"] / 60)
+        row["z2_min"] += round(s["z2_s"] / 60)
 
     if not weeks:
         return []

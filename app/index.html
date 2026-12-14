@@ -391,6 +391,7 @@ const PAIN_SITES = [['low_back', 'Low back'], ['shoulder_left', 'L shoulder'], [
 const siteLabel = (k) => (PAIN_SITES.find(([x]) => x === k) || [k, k])[1];
 let bands = ['assisted', 'unassisted'];
 let ftp = null;
+let maxHr = null;   // heart rate zones for Cardio recordings (settings key maxhr)
 let tplOpen = 'A';
 let pickFor = null;
 let pickAll = false;
@@ -1008,6 +1009,31 @@ function renderBands() {
   return box;
 }
 
+// Peloton's heart rate zones, as a fraction of max HR; forge/hr.py uses the same edges.
+const HR_ZONES = [0.65, 0.75, 0.85, 0.95];
+function zoneRanges(m) {
+  const lo = HR_ZONES.map((f) => Math.ceil(f * m));
+  return ['up to ' + (lo[0] - 1), lo[0] + '–' + (lo[1] - 1), lo[1] + '–' + (lo[2] - 1), lo[2] + '–' + (lo[3] - 1), lo[3] + ' and up'];
+}
+function renderHeart() {
+  const box = el('section', {class: 'gear'});
+  const f = el('input', {type: 'text', inputmode: 'numeric', value: maxHr == null ? '' : String(maxHr), placeholder: 'bpm', 'aria-label': 'Max heart rate in bpm'});
+  f.addEventListener('change', () => {
+    const v = Math.round(parseFloat(f.value));
+    if (!(v >= 100 && v <= 230)) { f.value = maxHr == null ? '' : String(maxHr); return; }
+    maxHr = v;
+    if (db) db.doc('settings/maxhr').set(v).then(() => setSave('Max heart rate saved ✓')).catch(() => setSave('Max heart rate not saved — retry when connected', true));
+    render();
+  });
+  box.append(el('h2', {text: 'Max heart rate'}), el('div', {class: 'meta', text: 'Sets the heart rate zones for recordings from the Cardio app (Peloton’s five zones: under 65%, 65–75%, 75–85%, 85–95%, 95% and up). Their zone 2 minutes count toward the week’s Z2 total.'}), f);
+  if (maxHr) {
+    const tb = el('table', {class: 'stbl'});
+    zoneRanges(maxHr).forEach((r, i) => tb.append(el('tr', {}, el('td', {text: 'Zone ' + (i + 1)}), el('td', {text: r + ' bpm'}))));
+    box.append(tb);
+  }
+  return box;
+}
+
 function renderGear() {
   const box = el('section', {class: 'gear'}, el('h2', {text: 'Bar and plates'}));
   const row = (label, val, minus, plus) => el('div', {class: 'prow'}, el('span', {text: label}), el('div', {class: 'step'}, el('button', {type: 'button', 'aria-label': 'Less ' + label, text: '−', onclick: minus}), el('input', {type: 'text', readonly: true, value: String(val), 'aria-label': label}), el('button', {type: 'button', 'aria-label': 'More ' + label, text: '+', onclick: plus})));
@@ -1080,7 +1106,7 @@ function renderMore() {
   item('history', 'Workouts and rides, week by week');
   item('rules', 'How each lift’s weight is chosen');
   item('templates', 'What goes in A, B and Full · rarely changed');
-  item('settings', 'Bar and plates, FTP, sound, testing mode, CSV');
+  item('settings', 'Bar and plates, FTP, max heart rate, sound, testing mode, CSV');
   const st = statusSummary();
   item('status', 'Build ' + PAGE_BUILD + ' · forge, saves, sync, backups', st.badge, st.warn);
   main.append(nav);
@@ -1238,6 +1264,11 @@ function liftItem(w, src) {
   if (w.note) det.append(el('div', {class: 'meta', text: w.note}));
   return det;
 }
+const minTxt = (s) => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
+function hrItem(r) {
+  return el('div', {class: 'hday ride'}, el('div', {class: 'hsum'}, el('span', {text: fmtDay(r.local_date) + ' · ' + r.activity}), el('span', {class: 'src', text: minTxt(r.duration_s) + ' · Z2 ' + minTxt(r.z2_s)})),
+    el('div', {class: 'meta', text: 'Heart rate recording · avg ' + Math.round(r.avg_hr || 0) + ', peak ' + (r.peak_hr || '—') + ' bpm' + (r.in_ride_s ? ' · ' + minTxt(r.in_ride_s) + ' during a ride, not counted' : '')}));
+}
 function rideItem(r) {
   const mins = r.duration_s ? Math.round(r.duration_s / 60) + ' min' : '';
   const watts = r.avg_power ? Math.round(r.avg_power) + ' W avg' : '';
@@ -1249,13 +1280,14 @@ function renderHistoryPage() {
   pageHead('history');
   const thisWeek = weekOf(today);
   const since = addDays(thisWeek, -7 * (histWeeks - 1));
-  const rk = 'rides:' + since, fk = 'fitbod:' + since;
+  const rk = 'rides:' + since, fk = 'fitbod:' + since, hk = 'hr:' + since;
   if (!fresh('weeks', 300000)) fetchRemote('weeks', 'metrics/weekly');
   if (!fresh(rk, 300000)) fetchRemote(rk, 'peloton/workouts?since=' + since);
   if (!fresh(fk, 300000)) fetchRemote(fk, 'strength/sessions?source=fitbod&since=' + since);
-  const loading = [rk, fk, 'weeks'].some((k) => !remote[k] || (remote[k].busy && !remote[k].data));
-  const failed = [rk, fk, 'weeks'].some((k) => remote[k] && remote[k].err);
-  if (loading) main.append(el('p', {class: 'meta', text: 'Getting rides and Fitbod sessions from forge…'}));
+  if (!fresh(hk, 300000)) fetchRemote(hk, 'hr/sessions?since=' + since);
+  const loading = [rk, fk, hk, 'weeks'].some((k) => !remote[k] || (remote[k].busy && !remote[k].data));
+  const failed = [rk, fk, hk, 'weeks'].some((k) => remote[k] && remote[k].err);
+  if (loading) main.append(el('p', {class: 'meta', text: 'Getting rides, recordings and Fitbod sessions from forge…'}));
   else if (failed) main.append(el('p', {class: 'meta', text: 'Couldn’t reach forge, so this shows only the sessions saved on this phone.'}));
   const weeks = new Map();
   for (let i = 0; i < histWeeks; i++) { const k = addDays(thisWeek, -7 * i); weeks.set(k, []); }
@@ -1263,6 +1295,7 @@ function renderHistoryPage() {
   for (const w of workouts) if (w.date >= since && (w.sets || []).length) put(w.date, {d: w.date, t: w.startedAt || '', node: () => liftItem(w, 'log')});
   for (const s of (remote[fk] || {}).data || []) { const w = TL.fromServer(s); put(w.date, {d: w.date, t: '', node: () => liftItem(w, 'fitbod')}); }
   for (const r of (remote[rk] || {}).data || []) put(r.local_date, {d: r.local_date, t: String(r.start_time || ''), node: () => rideItem(r)});
+  for (const r of (remote[hk] || {}).data || []) put(r.local_date, {d: r.local_date, t: r.started_at || '', node: () => hrItem(r)});
   const mrows = new Map(((remote.weeks || {}).data || []).map((r) => [r.week, r]));
   for (const [k, items] of weeks) {
     const m = mrows.get(k);
@@ -1271,7 +1304,7 @@ function renderHistoryPage() {
     if (k === thisWeek) badge = el('span', {class: 'badge miss', text: 'In progress'});
     else if (m && (m.full_week || m.minimum_week)) badge = el('span', {class: 'badge good', text: m.full_week ? '✓ Full week' : '✓ Minimum week'});
     const sec = el('section', {class: 'wk'}, el('div', {class: 'wkh'}, el('b', {text: title}), badge));
-    if (m) sec.append(el('div', {class: 'meta', text: [m.strength_sessions + (m.strength_sessions === 1 ? ' lift' : ' lifts'), m.rides + (m.rides === 1 ? ' ride' : ' rides'), m.vo2_sessions + ' VO2', m.z2_min + ' Z2 min'].join(' · ')}));
+    if (m) sec.append(el('div', {class: 'meta', text: [m.strength_sessions + (m.strength_sessions === 1 ? ' lift' : ' lifts'), m.rides + (m.rides === 1 ? ' ride' : ' rides'), m.vo2_sessions + ' VO2', m.z2_min + ' Z2 min' + (m.hr_z2_min ? ' (' + m.hr_z2_min + ' from Cardio)' : '')].join(' · ')}));
     items.sort((a, b) => (a.d === b.d ? (a.t < b.t ? 1 : -1) : a.d < b.d ? 1 : -1));
     for (const it of items) sec.append(it.node());
     if (!items.length) sec.append(el('div', {class: 'meta', text: 'Nothing logged.'}));
@@ -1284,7 +1317,7 @@ function renderHistoryPage() {
 // ---- Settings ----
 function renderSettingsPage() {
   pageHead('settings');
-  main.append(renderGear(), renderBands(), renderSound(), renderTesting(), renderData());
+  main.append(renderGear(), renderBands(), renderHeart(), renderSound(), renderTesting(), renderData());
 }
 function renderSound() {
   return el('section', {class: 'gear'}, el('h2', {text: 'Sound'}),
@@ -1520,6 +1553,7 @@ async function load() {
     try {
       const [ws, bs, gs, hs, ts, bd, ft] = await Promise.race([Promise.all([db.collection('workouts').orderBy('date', 'desc').limit(80).get(), db.collection('baseline').get(), db.doc('settings/gym').get(), db.collection('history').get(), db.doc('settings/templates').get(), db.doc('settings/bands').get(), db.doc('settings/ftp').get()]), timeout.then(() => { throw new Error('timeout'); })]);
       if (ft && ft.exists && +ft.data() > 0) ftp = +ft.data();
+      db.doc('settings/maxhr').get().then((d) => { if (d && d.exists && +d.data() > 0) { maxHr = +d.data(); if (view === 'settings') render(); } }).catch(() => {});
       if (ts && ts.exists) applyTemplates(ts.data());
       for (const d of hs.docs) { const v = d.data(); if (v && Array.isArray(v.points)) history[d.id] = v.points; }
       if (gs && gs.exists) { const g = gs.data(); if (g && g.bar) { gym = {bar: g.bar, pairs: Object.assign({}, gym.pairs, g.pairs || {})}; rebuildLoads(); } }
