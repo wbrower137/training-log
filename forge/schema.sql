@@ -146,9 +146,23 @@ CREATE TABLE IF NOT EXISTS hr_samples (
   PRIMARY KEY (session_id, t_ms)
 );
 
+-- Withings scale weigh-ins: one row per measure type per group (a group is one weigh-in).
+-- Values are SI as Withings sends them (kg, %, bpm, m/s); type numbers are Withings' meastype codes.
+CREATE TABLE IF NOT EXISTS body_measures (
+  grpid       INTEGER NOT NULL,
+  type        INTEGER NOT NULL,
+  measured_at INTEGER NOT NULL,            -- unix seconds
+  local_date  TEXT NOT NULL,
+  value       REAL NOT NULL,
+  attrib      INTEGER,                     -- 0 = measured by the device and assigned to you
+  device      TEXT,
+  PRIMARY KEY (grpid, type)
+);
+CREATE INDEX IF NOT EXISTS body_measures_date ON body_measures (local_date);
+
 CREATE TABLE IF NOT EXISTS sync_runs (
   id          INTEGER PRIMARY KEY,
-  source      TEXT NOT NULL,               -- peloton | export | backup
+  source      TEXT NOT NULL,               -- peloton | withings | export | backup
   started_at  TEXT NOT NULL,
   finished_at TEXT,
   ok          INTEGER,

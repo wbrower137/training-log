@@ -13,6 +13,9 @@ from datetime import date, timedelta
 from . import config, db, hr
 from .sync_peloton import per_second
 
+KG_LB = 2.2046226218
+# weekly column -> (Withings meastype, multiplier): weight, fat-free mass, fat ratio, muscle mass
+BODY_COLS = {"weight_lb": (1, KG_LB), "body_fat_pct": (6, 1), "lean_mass_lb": (5, KG_LB), "muscle_mass_lb": (76, KG_LB)}
 MAIN_LIFTS = ("squat", "bench", "rdl", "dbrow", "landminepress", "hipthrust")
 E1RM_MAX_REPS = 10            # sets above this overstate the estimate and are ignored
 PAIN_SITES = ("low_back", "shoulder_left", "shoulder_right")
@@ -135,7 +138,8 @@ def weekly(conn, through=None):
                         **{f"pain_{p}": 0 for p in PAIN_SITES}, "pain_other": 0,
                         "rides": 0, "ride_min": 0, "vo2_sessions": 0, "vo2_min": 0, "z2_min": 0,
                         "hr_sessions": 0, "hr_min": 0, "hr_z2_min": 0,
-                        "best_180s_w": None, "best_1200s_w": None}
+                        "best_180s_w": None, "best_1200s_w": None,
+                        "weigh_ins": 0, **{k: None for k in BODY_COLS}}
         return weeks[k]
 
     # While Fitbod and this logger run side by side, a day logged in both counts once: this logger's copy.
@@ -184,6 +188,20 @@ def weekly(conn, through=None):
         row["hr_min"] += round(s["duration_s"] / 60)
         row["hr_z2_min"] += round(s["z2_s"] / 60)
         row["z2_min"] += round(s["z2_s"] / 60)
+
+    # Withings weigh-ins: the week's mean of each reading, in pounds and percent.
+    body = {}
+    for r in conn.execute("SELECT grpid, type, local_date, value FROM body_measures WHERE type IN (1, 5, 6, 76)"):
+        k = week_start(r["local_date"])
+        b = body.setdefault(k, {"groups": set(), 1: [], 5: [], 6: [], 76: []})
+        b["groups"].add(r["grpid"])
+        b[r["type"]].append(r["value"])
+    for k, b in body.items():
+        row = wk(k)
+        row["weigh_ins"] = len(b["groups"])
+        for col, (t, scale) in BODY_COLS.items():
+            if b[t]:
+                row[col] = round(sum(b[t]) / len(b[t]) * scale, 1)
 
     if not weeks:
         return []

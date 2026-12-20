@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, db, hr, metrics
+from . import withings, config, db, hr, metrics
 
 SESSION_COLS = ["id", "date", "template", "started_at", "finished_at", "updated_at", "warmup", "swaps", "note", "source"]
 # extras: what the phone recorded beyond the sets, as JSON: ramp sets done, step-up box height (inches).
@@ -110,6 +110,11 @@ def write_files(conn, repo: Path) -> int:
         if old not in kept:
             old.unlink()
             changed += 1
+    body = conn.execute("SELECT local_date, measured_at, grpid, type, value FROM body_measures ORDER BY measured_at, grpid, type").fetchall()
+    if body:
+        rows = [{"local_date": r["local_date"], "measured_at": r["measured_at"], "grpid": r["grpid"], "type": r["type"],
+                 "name": withings.NAME.get(r["type"], ""), "value": r["value"]} for r in body]
+        changed += _write_if_changed(repo / "body" / "measures.csv", _csv(["local_date", "measured_at", "grpid", "type", "name", "value"], rows))
     weeks = metrics.weekly(conn)
     if weeks:
         changed += _write_if_changed(repo / "metrics" / "weekly.csv", _csv(list(weeks[0]), weeks))

@@ -22,6 +22,12 @@ API (JSON):
   GET  /api/peloton/workouts?since=D    Peloton workout summaries
   POST /api/sync/peloton                run a Peloton sync now
   POST /api/export                      export to the data repo now
+  GET  /api/withings/status             is the scale connected; last pull; latest weigh-in
+  GET  /api/withings/connect            redirect to Withings to sign in (once)
+  GET  /api/withings/callback           where the relay page sends the browser back (HTML)
+  POST /api/withings/disconnect         forget the Withings tokens
+  POST /api/sync/withings               pull new weigh-ins now
+  GET  /api/body/measures?since=D       weigh-ins, newest first
 Everything else is served from app/.
 """
 import json
@@ -38,7 +44,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from . import config, db, export, hr, metrics, sync_peloton
+from . import config, db, export, hr, metrics, sync_peloton, withings
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
@@ -279,7 +285,7 @@ def health(conn, build=None):
         "time": db.now_iso(),
         "build": build or build_info(),
         "counts": {t: count(t) for t in ("strength_sessions", "strength_sets", "peloton_workouts", "peloton_samples")},
-        "last": {k: db.last_run(conn, k) for k in ("peloton", "export", "backup")},
+        "last": {k: db.last_run(conn, k) for k in ("peloton", "withings", "export", "backup")},
         "latest_ride": dict(conn.execute(
             "SELECT id, local_date, title, duration_s, avg_power, best_180s_w FROM peloton_workouts "
             "ORDER BY start_time DESC LIMIT 1").fetchone() or {}) or None,
@@ -304,9 +310,11 @@ class Jobs:
         self.db_path = db_path
         self.export_due = None          # time after which a pending export runs
         self.next_peloton = time.time() + 20
+        self.next_withings = time.time() + 45
         self.last_backup_day = None
         self.lock = threading.Lock()
         self.peloton_lock = threading.Lock()
+        self.withings_lock = threading.Lock()
 
     def mark_dirty(self, delay=60):
         with self.lock:
@@ -322,6 +330,19 @@ class Jobs:
         finally:
             self.peloton_lock.release()
         ping(config.HC_PELOTON, ok, msg)
+        if added:
+            self.mark_dirty(0)
+        return ok, added, msg
+
+    def run_withings(self):
+        if not self.withings_lock.acquire(blocking=False):
+            return True, 0, "a pull is already running"
+        try:
+            ok, added, msg = withings.run_once(db.connect(self.db_path, init=False))
+        finally:
+            self.withings_lock.release()
+        if msg != "not connected":
+            ping(config.HC_WITHINGS, ok, msg)
         if added:
             self.mark_dirty(0)
         return ok, added, msg
@@ -347,6 +368,9 @@ class Jobs:
         if now >= self.next_peloton:
             self.next_peloton = now + config.SYNC_MINUTES * 60
             self.run_peloton()
+        if now >= self.next_withings:
+            self.next_withings = now + config.WITHINGS_MINUTES * 60
+            self.run_withings()
         if self.export_due is not None and now >= self.export_due:
             self.run_export()
         local = datetime.now(ZoneInfo(config.TZ))
@@ -385,6 +409,23 @@ def make_handler(db_path, jobs):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def _html(self, code, title, text, link=True):
+            esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
+            body = ("<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>" + esc(title) + "</title><body style='font:17px/1.5 system-ui,sans-serif;max-width:32em;margin:3em auto;padding:0 1em'>"
+                    "<h1 style='font-size:24px'>" + esc(title) + "</h1><p>" + esc(text) + "</p>"
+                    + ("<p><a href='/#settings'>Back to the gym log</a></p>" if link else "") + "</body></html>").encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _origin(self):
+            host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
+            return "https://" + host.split(":")[0].lower()
 
         def _body(self, limit=MAX_BODY):
             n = int(self.headers.get("Content-Length") or 0)
@@ -474,6 +515,36 @@ def make_handler(db_path, jobs):
                 if method == "POST" and url.path == "/api/sync/peloton":
                     ok, added, msg = jobs.run_peloton()
                     return self._json(200 if ok else 502, {"ok": ok, "added": added, "message": msg})
+                if method == "GET" and url.path == "/api/withings/status":
+                    return self._json(200, withings.status(conn))
+                if method == "GET" and url.path == "/api/withings/connect":
+                    try:
+                        target = withings.start_url(self._origin())
+                    except withings.WithingsError as e:
+                        return self._html(400, "Can't connect Withings", str(e))
+                    self.send_response(302)
+                    self.send_header("Location", target)
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
+                if method == "GET" and url.path == "/api/withings/callback":
+                    if q.get("error") or not q.get("code"):
+                        return self._html(400, "Withings didn't connect", "Withings sent back: " + (q.get("error") or "no code") + ". Try again from Settings.")
+                    try:
+                        withings.finish(q["code"], q.get("state", ""))
+                    except (withings.WithingsError, OSError, KeyError, ValueError) as e:
+                        return self._html(400, "Withings didn't connect", str(e))
+                    threading.Thread(target=jobs.run_withings, daemon=True).start()
+                    return self._html(200, "Withings connected ✓", "Forge is pulling your weigh-ins now, then every hour. They show on the Dashboard under Body.")
+                if method == "POST" and url.path == "/api/withings/disconnect":
+                    withings.disconnect()
+                    return self._json(200, {"ok": True})
+                if method == "POST" and url.path == "/api/sync/withings":
+                    ok, added, msg = jobs.run_withings()
+                    return self._json(200 if ok else 502, {"ok": ok, "added": added, "message": msg})
+                if method == "GET" and url.path == "/api/body/measures":
+                    return self._json(200, withings.measures(conn, since))
                 if method == "POST" and url.path == "/api/export":
                     ok, msg = jobs.run_export()
                     return self._json(200 if ok else 502, {"ok": ok, "message": msg})

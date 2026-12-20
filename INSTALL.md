@@ -132,6 +132,7 @@ source_directories:
 exclude_patterns:
   - /home/<you>/training-log/data/training.sqlite3*
   - /home/<you>/training-log/data/peloton_auth.json
+  - /home/<you>/training-log/data/withings_auth.json
   - /home/<you>/training-log/data/ssh
 ```
 
@@ -166,3 +167,20 @@ More → Status and the Healthchecks alert will say `Peloton login failed`. Repe
 | `data/training-data/` | CSV export, pushed to the private GitHub repo with the deploy key |
 | `data/backup/training.sqlite3` | Nightly snapshot for Borg |
 | `data/peloton_auth.json`, `data/ssh/` | Credentials; mode 600, never leave forge (excluded from Borg in step 6) |
+
+## 8. Withings scale (optional)
+
+Forge pulls weigh-ins (weight, body fat, lean and muscle mass, and whatever else the scale sends) every hour.
+
+1. **Turn on GitHub Pages** for the training-log repo (Settings → Pages → Deploy from a branch → `main`, `/docs`). That publishes `docs/withings/callback.html`, a relay page: Withings only redirects to a public https URL it can reach, and forge is tailnet-only, so Withings sends your browser to the relay, which forwards it to forge.
+2. **Create an app** at https://developer.withings.com/dashboard/ and register the relay's URL, `https://<github user>.github.io/training-log/withings/callback.html`, as its redirect URL.
+3. **Add the credentials to `.env`** on forge (and `TL_WITHINGS_REDIRECT=<that URL>` if your GitHub user isn't `wbrower137`):
+   ```sh
+   TL_WITHINGS_CLIENT_ID=...
+   TL_WITHINGS_SECRET=...
+   ```
+   then `docker compose up -d --build`.
+4. **Connect** from the gym log: More → Settings → Withings scale → Connect Withings. Use the app through its `https://….ts.net` address. After you approve, you land on a forge page saying it's connected, and the first pull starts.
+
+The sign-in is saved in `data/withings_auth.json` (mode 600; add it to the Borg exclusions in step 6). Optional: `TL_HC_WITHINGS` pings Healthchecks after each pull; `TL_WITHINGS_MINUTES` changes the hourly interval (10 minutes at the least, Withings' limit).
+

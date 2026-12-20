@@ -47,6 +47,16 @@ Recordings from the Cardio iPhone app (`ios/`): yard work, walks, anything off t
 
 Zone 2 by heart rate and zone 2 by power measure different things; `z2_min` adds them because both stand for easy aerobic time, and `hr_z2_min` keeps the heart rate share visible.
 
+## Body (Withings)
+
+Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/measures.csv` (one row per value, Withings meastype codes, SI units).
+
+| Column | Definition |
+|---|---|
+| `weigh_ins` | Weigh-ins that week |
+| `weight_lb`, `lean_mass_lb`, `muscle_mass_lb` | Mean of the week's weight, fat-free mass and muscle mass readings, in pounds |
+| `body_fat_pct` | Mean of the week's fat ratio readings |
+
 ## Weekly status
 
 | Column | Definition |

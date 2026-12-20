@@ -23,3 +23,12 @@ EXPORT_PUSH = os.environ.get("TL_EXPORT_PUSH", "1") != "0"   # 0 = commit locall
 # Healthchecks.io (or any URL that accepts a GET ping); empty disables.
 HC_PELOTON = os.environ.get("TL_HC_PELOTON", "")
 HC_EXPORT = os.environ.get("TL_HC_EXPORT", "")
+HC_WITHINGS = os.environ.get("TL_HC_WITHINGS", "")
+
+# Withings scale (forge/withings.py). Leave the id and secret unset to turn it off.
+WITHINGS_CLIENT_ID = os.environ.get("TL_WITHINGS_CLIENT_ID", "")
+WITHINGS_SECRET = os.environ.get("TL_WITHINGS_SECRET", "")
+WITHINGS_AUTH = Path(os.environ.get("TL_WITHINGS_AUTH", str(DATA / "withings_auth.json")))
+# The public relay page registered with Withings as the redirect URL (docs/withings/callback.html on GitHub Pages).
+WITHINGS_REDIRECT = os.environ.get("TL_WITHINGS_REDIRECT", "")
+WITHINGS_MINUTES = max(10, int(os.environ.get("TL_WITHINGS_MINUTES", "60")))  # Withings asks for no more than every 10 min
