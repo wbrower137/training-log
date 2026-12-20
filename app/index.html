@@ -1361,8 +1361,9 @@ const z2Band = () => (maxHr ? [Math.ceil(maxHr * 0.65), Math.ceil(maxHr * 0.75) 
 function weekActual(wk0) {
   const days = [...Array(7)].map((_, i) => addDays(wk0, i));
   const lifts = {}, rides = {}, rideMin = {};
-  const pool = (testing ? tests : workouts).filter((w) => w.id !== (cur && cur.id));
-  if (cur && !cur.test === !testing && (cur.sets || []).length) pool.push(cur);
+  // Always your real sessions, even in testing mode: test sessions never count toward the week.
+  const pool = workouts.filter((w) => w.id !== (cur && cur.id) && !w.test);
+  if (cur && !cur.test && (cur.sets || []).length) pool.push(cur);
   for (const w of pool) if (days.includes(w.date) && (w.sets || []).length) (lifts[w.date] = lifts[w.date] || []).push({session: w.session, closed: !!w.closedAt, sets: w.sets.length});
   const R = (remote.wrides && remote.wrides.data) || ((lsGet('gymlog-wrides') || {}).week === wk0 ? lsGet('gymlog-wrides').data : []);
   for (const r of R || []) {
@@ -1376,6 +1377,7 @@ function weekActual(wk0) {
 
 function renderToday() {
   const wk0 = weekOf(today);
+  if (testing) main.append(el('div', {class: 'testbar', role: 'status'}, el('span', {}, el('b', {text: 'Testing mode is on. '}), 'Sessions you log now are saved as tests and don’t count; this page shows your real ones.'), el('button', {type: 'button', text: 'Turn off', onclick: () => setTesting(false)})));
   if (!fresh('wrides', 300000)) fetchRemote('wrides', 'peloton/workouts?since=' + wk0).then(() => { const R = remote.wrides; if (R && R.data && !R.err) lsSet('gymlog-wrides', {week: wk0, data: R.data}); });
   const A = weekActual(wk0);
   const ti = dayIdx(today);

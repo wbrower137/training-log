@@ -159,6 +159,9 @@ try {
   click('.mitem b', 'Settings');
   d.querySelector('.check input').click();
   assert.match(d.querySelector('main').textContent, /Settings/);
+  const liftsBefore = (() => { d.querySelector('.tabs [data-v=today]').click(); return d.querySelector('.wbar b').textContent; })();
+  assert.ok(d.querySelector('.testbar'), 'Today says testing mode is on');
+  assert.notEqual(liftsBefore, '0 / 3', 'Today still counts real sessions in testing mode');
   logTab('A');
   assert.match(d.querySelector('.testbar').textContent, /Testing mode/);
   click('#s-curl-1 .rir button', '1');
