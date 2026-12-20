@@ -131,7 +131,13 @@ try {
 
   // Template editor: swap the first A exercise for goblet squats.
   d.getElementById('histBtn').click();
-  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Progress,History,Weight rules,Session templates,Settings,Status');
+  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Dashboard,Progress,History,Weight rules,Session templates,Settings,Status');
+  click('.mitem b', 'Dashboard');
+  await sleep(800);
+  for (const h of ['Overview', 'Strength', 'Cycling', 'Heart rate recordings', 'Body']) assert.ok([...d.querySelectorAll('.dsec h2')].some((x) => x.textContent === h), 'dashboard section ' + h);
+  assert.match(d.querySelector('main').textContent, /Weeks meeting the minimum/);
+  assert.match(d.querySelector('main').textContent, /Planned for cycling/);
+  click('.back', '‹ More');
   click('.mitem b', 'Weight rules');
   assert.match(d.querySelector('main').textContent, /Earned it\. Every set at the top of the range/);
   assert.match(d.querySelector('main').textContent, /Barbell: 28\.5, 48\.5, 58\.5, 78\.5, 98\.5, 108\.5, 128\.5 lb/);

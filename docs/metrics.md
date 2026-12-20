@@ -2,6 +2,8 @@
 
 `forge/metrics.py` computes these after every export and writes `metrics/weekly.csv` and `metrics/rides.csv` to the data repo. They are recomputed from the store each time, so the same data always gives the same numbers. A definition changes only at a review, recorded in this file's history.
 
+The gym log's More › Dashboard draws these columns by activity (default range 12 weeks; also 6 months, 1 year, 2 years). It only selects, averages and plots; every number comes from here. Metrics listed there as planned are not computed yet.
+
 Weeks run Monday to Sunday in local time. Weeks with no training appear as zeros, so gaps stay visible.
 
 ## Strength (`weekly.csv`)
