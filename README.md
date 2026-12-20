@@ -22,7 +22,9 @@ Nothing here depends on a vendor at run time. The code runs on a home Linux serv
 | 3 | Weekly metrics with written [definitions](docs/metrics.md), exported after every change; [review](docs/review.md) inputs and format | Built |
 | 4 | Supersets laid out by round, set timers and chimes, close-out with a set-by-set check against forge; Progress charts for every lift, weekly History, Status with the build stamp | Built |
 | 5 | Heart rate recordings off the bike: the Cardio iPhone app ([`ios/`](ios/README.md)) records a Bluetooth strap with the phone locked and uploads to forge; zone 2 time joins the weekly total | First version |
-| Later | Oura activity | Not started |
+| 6 | Trends dashboard by activity (overview, strength, cycling, heart rate, body); Withings scale pulled hourly ([INSTALL step 8](INSTALL.md)) | Built |
+| 7 | The app opens on Today: what the week plan says to do today (lift, ride or rest), this week against the plan's targets, and the plan against what was done day by day. Sections: Today · Log · Trends · More; a session started today and not closed out reopens straight into Log | Built |
+| Later | Sleep (Eight Sleep), the Cardio app through TestFlight | Not started |
 
 Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; this repository holds code only and never contains training data.
 

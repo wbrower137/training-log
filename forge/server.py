@@ -17,7 +17,7 @@ API (JSON):
   DELETE /api/hr/sessions/ID
   GET  /api/hr/activities               activity names, most recently used first
   GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
-  GET  /api/settings/{key}              gym | templates | bands | ftp | maxhr
+  GET  /api/settings/{key}              gym | templates | bands | ftp | maxhr | weekplan
   PUT  /api/settings/{key}
   GET  /api/peloton/workouts?since=D    Peloton workout summaries
   POST /api/sync/peloton                run a Peloton sync now
@@ -55,7 +55,7 @@ PAIN_SITES = {"neck", "upper_back", "low_back", "other"} | {
     f"{part}_{side}" for part in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle") for side in ("left", "right")}
 MAX_BODY = 1_000_000
 MAX_HR_BODY = 12_000_000   # a long heart rate recording
-SETTING_KEYS = {"gym", "templates", "bands", "ftp", "maxhr"}
+SETTING_KEYS = {"gym", "templates", "bands", "ftp", "maxhr", "weekplan"}
 SOURCE_RE = re.compile(r"^[a-z]{1,20}$")
 
 

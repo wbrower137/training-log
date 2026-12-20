@@ -35,9 +35,14 @@ try {
     },
   });
   const w = dom.window, d = w.document;
-  for (let i = 0; i < 60 && !d.querySelector('#c-squat'); i++) await sleep(100);
+  for (let i = 0; i < 60 && !d.querySelector('.hero'); i++) await sleep(100);
   const click = (sel, text) => { const b = [...d.querySelectorAll(sel)].find((x) => x.textContent.trim() === text); assert.ok(b, `no ${sel} "${text}"`); b.click(); };
-  d.querySelector('.tabs [data-s=A]').click();
+  const logTab = (s) => { d.querySelector('.tabs [data-v=log]').click(); d.querySelector('.stabs [data-s=' + s + ']').click(); };
+  // Opens on Today: today's job, the week's bars and the plan table.
+  assert.ok(d.querySelector('.hero h2'), 'Today shows today’s job');
+  assert.equal(d.querySelectorAll('.wbar').length, 3);
+  assert.equal(d.querySelectorAll('.wplan tr').length, 7);
+  logTab('A');
   const squat = d.querySelector('#c-squat').textContent;
   assert.match(squat, /Last in Fitbod: 98.5 × 8/);
   assert.match(d.querySelector('#c-squat .why').textContent, /^→ 98.5 lb · Starting pointFirst time in this app: your last Fitbod top set was 98.5 × 8/);
@@ -98,12 +103,12 @@ try {
   assert.match(d.querySelector('.summary').textContent, /^Workout A closed out\. Forge has all 3 sets ✓$/);
   mine = await api('strength/sessions?source=log');
   assert.ok(mine.find((x) => x.id === today + '-A').app_state.closedAt, 'forge stores the close-out time');
-  d.querySelector('.tabs [data-s=A]').click();
+  logTab('A');
   assert.match(d.querySelector('.banner').textContent, /already closed out today/);
   assert.ok(!d.querySelector('.logged'), 'the closed session is not reopened');
 
   // Band chips on band-assisted pulls.
-  d.querySelector('.tabs [data-s=B]').click();
+  logTab('B');
   assert.ok(d.querySelector('#s-chinup-1 .chips button'), 'band chips on chin-ups');
   assert.ok(!d.querySelector('#s-hang-1 .rir'), 'no reps-left row on a timed set');
   assert.ok(d.querySelector('#s-curl-1 .rir') || d.querySelector('#s-hammer-1 .rir'), 'reps-left row on a rep set');
@@ -113,12 +118,12 @@ try {
   assert.equal(d.querySelector('#c-stepup .chips [aria-pressed=true]').textContent, '16″');
   const lmIn = d.querySelector('#s-landminepress-1 input[aria-label*="sleeve"]');
   assert.ok(lmIn, 'landmine weight is per sleeve');
-  d.querySelector('.tabs [data-s=Full]').click();
+  logTab('Full');
   assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'Full pairs one barbell lift and one bench angle per superset');
-  d.querySelector('.tabs [data-s=A]').click();
+  logTab('A');
   assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'A pairs one barbell lift and one bench angle per superset');
   assert.equal(d.querySelector('#c-hipthrust .chips [aria-pressed=true]').textContent, '16″', 'hip thrusts start on the 16-inch side');
-  d.querySelector('.tabs [data-s=B]').click();
+  logTab('B');
 
   // Max-effort hold: count-in, then a stopwatch whose Stop fills in the seconds.
   click('#s-hang-1 .tstart', '▶ Start stopwatch');
@@ -131,13 +136,13 @@ try {
 
   // Template editor: swap the first A exercise for goblet squats.
   d.getElementById('histBtn').click();
-  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Dashboard,Progress,History,Weight rules,Session templates,Settings,Status');
-  click('.mitem b', 'Dashboard');
+  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Week plan,History,Weight rules,Session templates,Settings,Status');
+  d.querySelector('.tabs [data-v=trends]').click();
   await sleep(800);
   for (const h of ['Overview', 'Strength', 'Cycling', 'Heart rate recordings', 'Body']) assert.ok([...d.querySelectorAll('.dsec h2')].some((x) => x.textContent === h), 'dashboard section ' + h);
   assert.match(d.querySelector('main').textContent, /Weeks meeting the minimum/);
   assert.match(d.querySelector('main').textContent, /Planned for cycling/);
-  click('.back', '‹ More');
+  d.getElementById('histBtn').click();
   click('.mitem b', 'Weight rules');
   assert.match(d.querySelector('main').textContent, /Earned it\. Every set at the top of the range/);
   assert.match(d.querySelector('main').textContent, /Barbell: 28\.5, 48\.5, 58\.5, 78\.5, 98\.5, 108\.5, 128\.5 lb/);
@@ -147,7 +152,7 @@ try {
   click('.mitem b', 'Settings');
   d.querySelector('.check input').click();
   assert.match(d.querySelector('main').textContent, /Settings/);
-  click('.tabs [data-s=A]', 'A');
+  logTab('A');
   assert.match(d.querySelector('.testbar').textContent, /Testing mode/);
   click('#s-curl-1 .rir button', '1');
   click('#s-curl-1 .ok', 'Done');
@@ -158,11 +163,21 @@ try {
   assert.ok(!(await api('strength/sessions?source=log')).some((x) => x.id.endsWith('-test')));
   click('.testbar button', 'Turn off');
   assert.ok(!d.querySelector('.testbar'), 'testing banner gone');
-  d.getElementById('histBtn').click();
-  click('.mitem b', 'Progress');
+  d.querySelector('.tabs [data-v=trends]').click();
+  click('.mitem b', 'Every lift over time');
   assert.ok(d.querySelector('#main .pcard') || d.querySelector('main .pcard'), 'progress shows a chart card per lift');
   assert.equal(d.querySelector('.pcard .phd b').textContent, 'Back squat');
-  click('.back', '‹ More');
+  click('.back', '‹ Trends');
+  d.getElementById('histBtn').click();
+  click('.mitem b', 'Week plan');
+  assert.equal(d.querySelectorAll('.plan-row select').length, 7);
+  const sel = d.querySelectorAll('.plan-row select')[4];
+  sel.value = 'Z2'; sel.dispatchEvent(new w.Event('change'));
+  await sleep(400);
+  assert.equal((await api('settings/weekplan')).value.days[4], 'Z2', 'week plan saved to forge');
+  d.querySelector('.tabs [data-v=today]').click();
+  assert.match(d.querySelector('.wbar:nth-of-type(2) b, .wbar b').textContent, /\d+ \/ \d+/);
+  d.getElementById('histBtn').click();
   click('.mitem b', 'Status');
   for (let i = 0; i < 40 && !/Test sessions on forge/.test(d.querySelector('main').textContent); i++) await sleep(100);
   assert.match(d.querySelector('main').textContent, /✓ connected/);

@@ -36,22 +36,44 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(saf
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 h1{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;margin:0;letter-spacing:.02em}
 .date{color:var(--muted);font-size:14px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:8px;margin-top:10px}
-.tabs button{font:700 20px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase}
-.tabs button[aria-pressed=true]{background:var(--red);color:#fff}
-.tabs .hist{padding:0 14px;font:600 15px "Source Sans 3",sans-serif;text-transform:none}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.tabs button,.stabs button{font:700 19px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;padding:0 6px}
+.tabs button[aria-pressed=true],.stabs button[aria-pressed=true]{background:var(--red);color:#fff}
+.stabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stabs button{min-height:40px;font-size:17px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.hero .kind{font:700 15px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.hero h2{margin:0;font:700 32px/1.05 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase}
+.hero p{margin:0;font-size:16px;line-height:1.4}
+.hero .go{background:var(--red);color:#fff;min-height:56px;font:700 22px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;border-radius:14px}
+.hero .alts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:15px}
+.hero .alts button{min-height:40px;padding:0 14px}
+.hero .done{color:var(--green);font-weight:700}
+.wbar{display:grid;grid-template-columns:7.5em 1fr auto;gap:10px;align-items:center;font-size:15px}
+.wbar .track{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.wbar .fill{height:100%;border-radius:5px;background:var(--ink);opacity:.7}
+.wbar .fill.met{background:var(--green);opacity:1}
+.wbar b{font-variant-numeric:tabular-nums;font-weight:600}
+.wplan{width:100%;min-width:100%;justify-self:stretch;border-collapse:collapse;font-size:15px}
+.wplan td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.wplan td:first-child{white-space:nowrap;color:var(--muted);width:4.6em}
+.wplan td:last-child{text-align:right;width:1.6em;font-weight:700}
+.wplan tr.now td{background:color-mix(in srgb,var(--red) 8%,transparent)}
+.wplan .yes{color:var(--green)}.wplan .miss{color:var(--red)}.wplan .sub{display:block;color:var(--muted);font-size:13px}
+.plan-row{display:grid;grid-template-columns:5em 1fr;gap:10px;align-items:center}
+.plan-row select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
 main{padding:12px max(14px,env(safe-area-inset-right,0px)) 120px max(14px,env(safe-area-inset-left,0px));display:grid;gap:14px;max-width:640px;margin:0 auto}
 .banner{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px;color:var(--muted)}
 .banner b{color:var(--ink)}
 </style>
 <header>
   <div class="top"><h1>Gym log</h1><span class="date" id="today"></span></div>
-  <div class="tabs" role="group" aria-label="Session">
-    <button type="button" data-s="A" aria-pressed="false">A</button>
-    <button type="button" data-s="B" aria-pressed="false">B</button>
-    <button type="button" data-s="Full" aria-pressed="false">Full</button>
-    <button type="button" class="hist" id="histBtn" aria-pressed="false">More</button>
-  </div>
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-v="today" aria-pressed="false">Today</button>
+    <button type="button" data-v="log" aria-pressed="false">Log</button>
+    <button type="button" data-v="trends" aria-pressed="false">Trends</button>
+    <button type="button" data-v="more" id="histBtn" aria-pressed="false">More</button>
+  </nav>
 </header>
 
 <style>
@@ -460,7 +482,7 @@ let repeatNote = false; // today's session of this kind is already closed out
 const sessName = (s) => (s === 'Full' ? 'Full workout' : 'Workout ' + s);
 const swapOpen = {};
 const formOpen = {};
-let view = 'log';
+let view = 'today';
 let saveState = '';
 const main = document.getElementById('main');
 
@@ -468,6 +490,8 @@ function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); 
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
 function defaultSession() {
+  const p = planFor(today);
+  if (p === 'A' || p === 'B' || p === 'Full') return p;
   const day = new Date().getDay();
   if (day === 2) return 'A';
   if (day === 4) return 'B';
@@ -644,10 +668,14 @@ function nextPending() {
 
 // ---- render ----
 function render() {
-  document.querySelectorAll('.tabs [data-s]').forEach((b) => b.setAttribute('aria-pressed', String(view === 'log' && b.dataset.s === session)));
-  document.getElementById('histBtn').setAttribute('aria-pressed', String(view !== 'log'));
+  const sect = view === 'today' || view === 'log' ? view : view === 'trends' || view === 'progress' ? 'trends' : 'more';
+  document.querySelectorAll('.tabs [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === sect)));
   main.replaceChildren();
+  if (view === 'today') return renderToday();
   if (view !== 'log') return renderMore();
+  const sb = el('div', {class: 'stabs', role: 'group', 'aria-label': 'Session'});
+  for (const x of ['A', 'B', 'Full']) sb.append(el('button', {type: 'button', 'data-s': x, 'aria-pressed': String(x === session), text: x, onclick: () => openSession(x)}));
+  main.append(sb);
   const nx = nextPending();
   if (cur.test) main.append(el('div', {class: 'testbar', role: 'status'}, el('span', {}, el('b', {text: 'Testing mode. '}), 'Saved to forge, but this session doesn’t count: no weight rules, charts, weekly numbers or CSV.'), el('button', {type: 'button', text: 'Turn off', onclick: () => setTesting(false)})));
   if (closeNote) main.append(el('div', {class: 'summary' + (closeNote.ok ? '' : ' warn'), role: 'status', text: closeNote.text}));
@@ -1118,7 +1146,7 @@ async function saveGym() {
 
 // ======== More: a menu, then one page each for Progress, History, Templates, Settings, Status ========
 const PAGE_BUILD = (document.querySelector('meta[name=build]') || {}).content || 'dev';
-const PAGES = {dash: 'Dashboard', progress: 'Progress', history: 'History', rules: 'Weight rules', templates: 'Session templates', settings: 'Settings', status: 'Status'};
+const PAGES = {trends: 'Trends', plan: 'Week plan', progress: 'Every lift over time', history: 'History', rules: 'Weight rules', templates: 'Session templates', settings: 'Settings', status: 'Status'};
 const remote = {}; // what the More pages fetched from forge: key -> {at, data, err, busy}
 async function fetchRemote(key, path) {
   if (remote[key] && remote[key].busy) return;
@@ -1138,17 +1166,21 @@ const fmtDay = (s) => { const d = new Date(s + 'T12:00:00'); return d.toLocaleDa
 const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : '—');
 
 function go(v) {
+  if (v === 'dash') v = 'trends';
   view = v;
   try { window.history.replaceState(null, '', v === 'log' ? location.pathname + location.search : '#' + v); } catch (e) {}
   render();
   window.scrollTo({top: 0});
 }
+const PARENT = {progress: 'trends'};
 function pageHead(v) {
-  main.append(el('div', {class: 'phead'}, el('button', {type: 'button', class: 'back', text: '‹ More', onclick: () => go('more')}), el('h2', {class: 'ptitle', text: PAGES[v]})));
+  const up = PARENT[v] || 'more';
+  main.append(el('div', {class: 'phead'}, el('button', {type: 'button', class: 'back', text: '‹ ' + (up === 'trends' ? 'Trends' : 'More'), onclick: () => go(up)}), el('h2', {class: 'ptitle', text: PAGES[v]})));
 }
 
 function renderMore() {
-  if (view === 'dash') return renderDashPage();
+  if (view === 'trends' || view === 'dash') return renderDashPage();
+  if (view === 'plan') return renderPlanPage();
   if (view === 'progress') return renderProgressPage();
   if (view === 'history') return renderHistoryPage();
   if (view === 'templates') { pageHead('templates'); main.append(renderTemplates()); return; }
@@ -1160,8 +1192,7 @@ function renderMore() {
   const nav = el('nav', {class: 'menu', 'aria-label': 'More pages'});
   const item = (v, sub, badge, warn) => nav.append(el('button', {type: 'button', class: 'mitem', onclick: () => go(v)},
     el('span', {class: 'mt'}, el('b', {text: PAGES[v]}), el('span', {text: sub})), el('span', {class: 'mb' + (warn ? ' warn' : ''), text: badge || '›'})));
-  item('dash', 'Training at a glance: overview, strength, cycling, heart rate, body');
-  item('progress', 'Every lift over time, all on one page');
+  item('plan', 'Which days you lift, ride or rest · sets the week targets on Today');
   item('history', 'Workouts and rides, week by week');
   item('rules', 'How each lift’s weight is chosen');
   item('templates', 'What goes in A, B and Full · rarely changed');
@@ -1301,6 +1332,133 @@ function renderProgressPage() {
   }
 }
 
+// ---- Today: what to do today, and the week's plan against what's been done ----
+// The week plan (settings key `weekplan`) says, Monday to Sunday, A / B / Full / Z2 / Intervals / Rest.
+// The week's targets come from it: lift days, ride days, and ride days x ride length in minutes.
+// Lifts done come from the logged sessions; rides from Peloton (cycling workouts of 20 minutes or more).
+const PLAN_KINDS = [['A', 'Lift · Workout A'], ['B', 'Lift · Workout B'], ['Full', 'Lift · Full workout'], ['Z2', 'Ride · zone 2'], ['Intervals', 'Ride · intervals'], ['Rest', 'Rest']];
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+let weekPlan = {days: ['Z2', 'A', 'Z2', 'B', 'Rest', 'Full', 'Z2'], rideMin: 45};
+function setWeekPlan(v, save) {
+  if (!v || !Array.isArray(v.days) || v.days.length !== 7 || !v.days.every((x) => PLAN_KINDS.some(([k]) => k === x))) return;
+  weekPlan = {days: v.days.slice(), rideMin: Math.max(10, Math.min(180, +v.rideMin || 45))};
+  lsSet('gymlog-weekplan', weekPlan);
+  if (save && db) db.doc('settings/weekplan').set(JSON.parse(JSON.stringify(weekPlan))).catch(() => setSave('Week plan saved on this phone only', true));
+}
+const dayIdx = (ds) => (new Date(ds + 'T12:00:00').getDay() + 6) % 7;
+const planFor = (ds) => weekPlan.days[dayIdx(ds)];
+const isLift = (k) => k === 'A' || k === 'B' || k === 'Full';
+const isRide = (k) => k === 'Z2' || k === 'Intervals';
+const planLabel = (k) => (PLAN_KINDS.find((x) => x[0] === k) || [k, k])[1];
+const z2Band = () => { const m = maxHr || 168; return [Math.ceil(m * 0.65), Math.ceil(m * 0.75) - 1]; };
+
+function weekActual(wk0) {
+  const days = [...Array(7)].map((_, i) => addDays(wk0, i));
+  const lifts = {}, rides = {}, rideMin = {};
+  const pool = (testing ? tests : workouts).filter((w) => w.id !== (cur && cur.id));
+  if (cur && !cur.test === !testing && (cur.sets || []).length) pool.push(cur);
+  for (const w of pool) if (days.includes(w.date) && (w.sets || []).length) (lifts[w.date] = lifts[w.date] || []).push({session: w.session, closed: !!w.closedAt, sets: w.sets.length});
+  const R = (remote.wrides && remote.wrides.data) || ((lsGet('gymlog-wrides') || {}).week === wk0 ? lsGet('gymlog-wrides').data : []);
+  for (const r of R || []) {
+    if (r.discipline !== 'cycling' || !days.includes(r.local_date)) continue;
+    const m = Math.round((r.duration_s || 0) / 60);
+    rideMin[r.local_date] = (rideMin[r.local_date] || 0) + m;
+    if ((r.duration_s || 0) >= 1200) rides[r.local_date] = (rides[r.local_date] || 0) + 1;
+  }
+  return {days, lifts, rides, rideMin};
+}
+
+function renderToday() {
+  const wk0 = weekOf(today);
+  if (!fresh('wrides', 300000)) fetchRemote('wrides', 'peloton/workouts?since=' + wk0).then(() => { const R = remote.wrides; if (R && R.data && !R.err) lsSet('gymlog-wrides', {week: wk0, data: R.data}); });
+  const A = weekActual(wk0);
+  const ti = dayIdx(today);
+  const plan = weekPlan.days;
+  const target = {lifts: plan.filter(isLift).length, rides: plan.filter(isRide).length};
+  target.rideMin = target.rides * weekPlan.rideMin;
+  const done = {lifts: A.days.reduce((n, d) => n + (A.lifts[d] || []).length, 0), rides: A.days.reduce((n, d) => n + (A.rides[d] || 0), 0), rideMin: A.days.reduce((n, d) => n + (A.rideMin[d] || 0), 0)};
+  const ahead = (pred) => plan.slice(ti + 1).filter(pred).length;   // planned after today
+  const p = plan[ti];
+  const liftedToday = (A.lifts[today] || []);
+  const openToday = liftedToday.find((x) => !x.closed);
+  const rodeToday = A.rides[today] || 0;
+  const [z0, z1] = z2Band();
+
+  // The hero card: today's job.
+  const hero = el('section', {class: 'hero', 'aria-label': 'Today'});
+  const startBtns = (m) => {
+    hero.append(el('button', {type: 'button', class: 'go', text: (openToday && openToday.session === m ? "Resume " : "Start ") + sessName(m), onclick: () => openSession(m)}));
+    const alts = el('div', {class: 'alts'}, el('span', {text: 'or'}));
+    for (const x of ['A', 'B', 'Full']) if (x !== m) alts.append(el('button', {type: 'button', text: x === 'Full' ? 'Full' : 'Workout ' + x, onclick: () => openSession(x)}));
+    hero.append(alts);
+  };
+  const rideText = (k) => (k === 'Z2' ? weekPlan.rideMin + ' min at ' + z0 + '–' + z1 + ' bpm (zone 2). Ride by heart rate, not the class’s power targets.' : weekPlan.rideMin + ' min with hard efforts, such as a Power Zone or interval class.');
+  hero.append(el('div', {class: 'kind', text: fmtDate(today)}));
+  if (isLift(p)) {
+    hero.append(el('h2', {text: 'Lift · ' + sessName(p)}));
+    if (liftedToday.length && !openToday) hero.append(el('p', {class: 'done', text: 'Done ✓ ' + liftedToday.map((x) => sessName(x.session)).join(', ') + ' logged'}));
+    else startBtns(openToday ? openToday.session : p);
+  } else if (isRide(p)) {
+    hero.append(el('h2', {text: p === 'Z2' ? 'Ride · zone 2' : 'Ride · intervals'}));
+    if (rodeToday) hero.append(el('p', {class: 'done', text: 'Done ✓ ' + A.rideMin[today] + ' min ridden'}));
+    else hero.append(el('p', {text: rideText(p)}), el('p', {class: 'meta', text: 'Rides show up here after forge’s Peloton sync, within 30 minutes of finishing.'}));
+  } else {
+    hero.append(el('h2', {text: 'Rest'}));
+    // Behind for the week? Say so, deterministically: what's left to do vs what's still planned.
+    const needL = target.lifts - done.lifts - ahead(isLift), needR = target.rides - done.rides - ahead(isRide);
+    if (liftedToday.length || rodeToday) hero.append(el('p', {class: 'done', text: 'Extra today ✓ ' + [liftedToday.length ? liftedToday.map((x) => sessName(x.session)).join(', ') : '', rodeToday ? A.rideMin[today] + ' min ridden' : ''].filter(Boolean).join(' · ')}));
+    else if (needL > 0) { hero.append(el('p', {text: 'You’re ' + needL + ' lift' + (needL > 1 ? 's' : '') + ' short of the week’s plan with no lift days left to make it up. Lift today if you feel up to it.'})); startBtns(defaultSession()); }
+    else if (needR > 0) hero.append(el('p', {text: 'You’re ' + needR + ' ride' + (needR > 1 ? 's' : '') + ' short of the week’s plan with no ride days left. A ride today would make it up: ' + rideText('Z2')}));
+    else hero.append(el('p', {text: 'Nothing planned. The week is on track.'}));
+  }
+  if (ti < 6) hero.append(el('div', {class: 'meta', text: 'Tomorrow: ' + planLabel(plan[ti + 1]).replace(' · ', ' — ')}));
+  main.append(hero);
+
+  // This week against the plan's targets.
+  const bars = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'This week'}), el('span', {class: 'meta', text: fmtDay(wk0).replace(/^\w+, /, '') + ' – ' + fmtDay(addDays(wk0, 6)).replace(/^\w+, /, '')})));
+  const bar = (label, n, of, unit) => {
+    const f = of ? Math.min(1, n / of) : 0;
+    return el('div', {class: 'wbar'}, el('span', {text: label}), el('div', {class: 'track', role: 'img', 'aria-label': label + ' ' + n + ' of ' + of}, el('div', {class: 'fill' + (of && n >= of ? ' met' : ''), style: 'width:' + Math.round(f * 100) + '%'})), el('b', {text: n + ' / ' + of + (unit ? ' ' + unit : '')}));
+  };
+  bars.append(bar('Lifts', done.lifts, target.lifts), bar('Rides', done.rides, target.rides), bar('Ride time', done.rideMin, target.rideMin, 'min'));
+  const R = remote.wrides || {};
+  if (R.err) bars.append(el('div', {class: 'meta', text: 'Couldn’t reach forge for rides; showing the last copy on this phone.'}));
+  main.append(bars);
+
+  // The week, day by day: plan against what happened.
+  const t = el('table', {class: 'wplan'});
+  A.days.forEach((d, i) => {
+    const k = plan[i];
+    const ls = A.lifts[d] || [], rn = A.rides[d] || 0, rm = A.rideMin[d] || 0;
+    const did = [ls.length ? ls.map((x) => sessName(x.session) + (x.closed ? '' : ' (open)')).join(', ') : '', rm ? rm + ' min ride' : ''].filter(Boolean).join(' · ');
+    const met = isLift(k) ? ls.length > 0 : isRide(k) ? rn > 0 : true;
+    const past = d < today, isNow = d === today;
+    const mark = k === 'Rest' ? (did ? '+' : '') : met ? '✓' : past ? '✗' : '';
+    t.append(el('tr', {class: isNow ? 'now' : ''},
+      el('td', {text: DAY_NAMES[i] + ' ' + Number(d.slice(8))}),
+      el('td', {}, document.createTextNode(planLabel(k)), did ? el('span', {class: 'sub', text: did}) : (past && k !== 'Rest' ? el('span', {class: 'sub', text: 'missed'}) : null)),
+      el('td', {class: mark === '✓' || mark === '+' ? 'yes' : mark === '✗' ? 'miss' : '', text: mark})));
+  });
+  main.append(el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'Plan vs done'}), el('button', {type: 'button', class: 'back', text: 'Edit plan ›', onclick: () => go('plan')})), t));
+}
+
+function renderPlanPage() {
+  pageHead('plan');
+  main.append(el('p', {class: 'meta', text: 'What each day is for. Today and the week’s targets come from this: lift days, ride days, and ride time (ride days × ride length).'}));
+  const card = el('article', {class: 'card'});
+  DAY_NAMES.forEach((name, i) => {
+    const sel = el('select', {'aria-label': name, onchange: (e) => { const days = weekPlan.days.slice(); days[i] = e.target.value; setWeekPlan({days, rideMin: weekPlan.rideMin}, true); render(); }});
+    for (const [k, label] of PLAN_KINDS) sel.append(el('option', {value: k, text: label, selected: weekPlan.days[i] === k}));
+    card.append(el('label', {class: 'plan-row'}, el('span', {text: name}), sel));
+  });
+  main.append(card);
+  const g = el('section', {class: 'gear'}, el('h2', {text: 'Ride length'}));
+  g.append(el('div', {class: 'line'}, stepper(weekPlan.rideMin, 'minutes per ride', () => { setWeekPlan({days: weekPlan.days, rideMin: weekPlan.rideMin - 5}, true); render(); }, () => { setWeekPlan({days: weekPlan.days, rideMin: weekPlan.rideMin + 5}, true); render(); }, (v) => { if (v > 0) setWeekPlan({days: weekPlan.days, rideMin: v}, true); })));
+  const L = weekPlan.days.filter(isLift).length, Rn = weekPlan.days.filter(isRide).length;
+  g.append(el('div', {class: 'meta', text: 'Week targets: ' + L + ' lift' + (L === 1 ? '' : 's') + ', ' + Rn + ' ride' + (Rn === 1 ? '' : 's') + ', ' + Rn * weekPlan.rideMin + ' minutes of riding. Zone 2 is ' + z2Band().join('–') + ' bpm from your max heart rate in Settings.'}));
+  main.append(g);
+}
+
 // ---- Dashboard: the weekly metrics from forge (docs/metrics.md), grouped by activity ----
 // Every number here comes from /api/metrics/weekly, which forge computes from written definitions;
 // this page only picks the weeks in range, averages and draws them. Placeholders list what's planned.
@@ -1376,7 +1534,7 @@ function weekChart(rows, get, opts) {
 }
 
 function renderDashPage() {
-  pageHead('dash');
+  main.append(el('h2', {class: 'ptitle', text: 'Trends'}));
   if (!fresh('weeks', 300000)) fetchRemote('weeks', 'metrics/weekly');
   const chips = el('div', {class: 'pchips', role: 'group', 'aria-label': 'Time range'});
   for (const [k, t] of DASH_RANGES) chips.append(el('button', {type: 'button', 'aria-pressed': String(dashRange === k), text: t, onclick: () => { dashRange = k; lsSet('gymlog-dash-range', k); render(); }}));
@@ -1412,6 +1570,7 @@ function renderDashPage() {
     tile(per('hard_sets'), 'per week', 'Working sets'),
     tile(done.reduce((a, r) => a + painSets(r), 0), 'sets', 'Sets with pain logged in range'),
     tile(lastStall && lastStall.stalled_lifts ? String(lastStall.stalled_lifts).split(/[;, ]+/).filter(Boolean).length : 0, '', 'Main lifts stalled (no rise in 6 weeks)' + (lastStall && lastStall.stalled_lifts ? ': ' + String(lastStall.stalled_lifts).split(/[;, ]+/).filter(Boolean).map((k) => LIFT_NAMES[k] || k).join(', ') : ''))));
+  st.append(el('button', {type: 'button', class: 'mitem', onclick: () => go('progress')}, el('span', {class: 'mt'}, el('b', {text: 'Every lift over time'}), el('span', {text: 'Weight and reps for each exercise, all on one page'})), el('span', {class: 'mb', text: '›'})));
   st.append(weekChart(rows, (r) => r.hard_sets || 0, {title: 'Working sets', unit: 'sets', bars: true, extra: (r) => ' · Big 3 warm-up ' + (r.big3_sessions || 0) + '×'}));
   st.append(weekChart(rows, painSets, {title: 'Sets with pain', unit: 'sets', bars: true, extra: (r) => ' · low back ' + (r.pain_low_back || 0) + ', L shoulder ' + (r.pain_shoulder_left || 0) + ', R shoulder ' + (r.pain_shoulder_right || 0) + ', other ' + (r.pain_other || 0)}));
   for (const [k, name] of Object.entries(LIFT_NAMES)) if (rows.some((r) => r['e1rm_' + k] != null)) st.append(weekChart(rows, (r) => r['e1rm_' + k], {title: name + ' · est. 1RM', unit: 'lb', h: 96}));
@@ -1831,8 +1990,11 @@ function openSession(s, keepNote) {
   render();
   window.scrollTo({top: 0});
 }
-document.querySelectorAll('.tabs [data-s]').forEach((b) => b.addEventListener('click', () => openSession(b.dataset.s)));
-document.getElementById('histBtn').addEventListener('click', () => go(view === 'more' ? 'log' : 'more'));
+document.querySelectorAll('.tabs [data-v]').forEach((b) => b.addEventListener('click', () => {
+  const v = b.dataset.v;
+  if (v === 'log') { if (view !== 'log') { view = 'log'; try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {} render(); window.scrollTo({top: 0}); } return; }
+  go(v);
+}));
 document.getElementById('today').textContent = fmtDate(today);
 
 // ---- load ----
@@ -1850,6 +2012,7 @@ async function load() {
     try {
       const [ws, bs, gs, hs, ts, bd, ft] = await Promise.race([Promise.all([db.collection('workouts').orderBy('date', 'desc').limit(80).get(), db.collection('baseline').get(), db.doc('settings/gym').get(), db.collection('history').get(), db.doc('settings/templates').get(), db.doc('settings/bands').get(), db.doc('settings/ftp').get()]), timeout.then(() => { throw new Error('timeout'); })]);
       if (ft && ft.exists && +ft.data() > 0) ftp = +ft.data();
+      db.doc('settings/weekplan').get().then((d) => { if (d && d.exists) { setWeekPlan(d.data(), false); if (view === 'today' || view === 'plan') render(); } }).catch(() => {});
       db.doc('settings/maxhr').get().then((d) => { if (d && d.exists && +d.data() > 0) { maxHr = +d.data(); if (view === 'settings') render(); } }).catch(() => {});
       if (ts && ts.exists) applyTemplates(ts.data());
       for (const d of hs.docs) { const v = d.data(); if (v && Array.isArray(v.points)) history[d.id] = v.points; }
@@ -1861,8 +2024,14 @@ async function load() {
       setSave('Connected ✓');
     } catch (e) { setSave('Could not load history — logging on this phone', true); }
   } else setSave('Not connected — logging on this phone only', true);
-  openSession(defaultSession());
-  if (PAGES[startView] || startView === 'more') go(startView);
+  const lp = lsGet('gymlog-weekplan'); if (lp) setWeekPlan(lp, false);
+  // A session started today and not closed out reopens straight into the log; otherwise the app opens on Today.
+  const pool = testing ? tests : workouts;
+  const dr = lsGet('gymlog-draft');
+  const open = (dr && dr.date === today && (dr.sets || []).length && !dr.closedAt ? dr : null) || pool.find((w) => w.date === today && (w.sets || []).length && !w.closedAt);
+  openSession(open ? open.session : defaultSession());
+  if (PAGES[startView] || startView === 'more' || startView === 'dash' || startView === 'today') go(startView);
+  else if (!open) go('today');
   if (lsGet('gymlog-draft') && db) { const dr = lsGet('gymlog-draft'); const ex = (dr.test ? tests : workouts).find((w) => w.id === dr.id); if (!ex || (dr.updatedAt || '') > (ex.updatedAt || '')) { if (dr.id === cur.id) { cur = dr; dirty = true; flush(); } } }
 }
 load();
