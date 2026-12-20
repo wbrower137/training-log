@@ -114,6 +114,7 @@ class WithingsTests(unittest.TestCase):
         self.assertEqual((m[0]["local_date"], m[0]["weight_kg"], m[0]["fat_pct"], m[0]["visceral_fat"]), ("2026-12-19", 89.0, 21.0, 41.2))
         week = {r["week"]: r for r in metrics.weekly(self.conn)}["2026-12-14"]
         self.assertEqual((week["weigh_ins"], week["weight_lb"], week["body_fat_pct"]), (1, 196.2, 21.0))
+        self.assertEqual((week["visceral_fat"], week["standing_hr"], week["bp_readings"]), (41.2, None, 0))
         export.write_files(self.conn, self.tmp / "repo")
         lines = (self.tmp / "repo" / "body" / "measures.csv").read_text().splitlines()
         self.assertEqual(lines[0], "local_date,measured_at,grpid,type,name,value")

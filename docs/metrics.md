@@ -53,9 +53,15 @@ Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/m
 
 | Column | Definition |
 |---|---|
-| `weigh_ins` | Weigh-ins that week |
-| `weight_lb`, `lean_mass_lb`, `muscle_mass_lb` | Mean of the week's weight, fat-free mass and muscle mass readings, in pounds |
-| `body_fat_pct` | Mean of the week's fat ratio readings |
+| `weigh_ins`, `bp_readings` | Weigh-ins and blood pressure readings that week |
+| `weight_lb`, `fat_mass_lb`, `lean_mass_lb`, `muscle_mass_lb`, `water_lb`, `bone_lb` | Mean of the week's readings (Withings types 1, 8, 5, 76, 77, 88), in pounds |
+| `body_fat_pct` | Mean fat ratio (type 6) |
+| `visceral_fat` | Mean visceral fat index (type 170) |
+| `standing_hr` | Mean heart rate measured on the scale (type 11) |
+| `vascular_age` | Mean vascular age, Withings' estimate from pulse wave velocity (type 155) |
+| `eda_score` | Mean electrodermal activity score of the feet (type 196) |
+| `bmr_kcal`, `metabolic_age` | Mean basal metabolic rate and metabolic age (types 226, 227) |
+| `bp_sys`, `bp_dia` | Mean systolic and diastolic blood pressure (types 10, 9) |
 
 ## Weekly status
 

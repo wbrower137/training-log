@@ -38,9 +38,12 @@ KG_LB = 2.2046226218
 # Measure types this app names; any other type the scale sends is stored too, under its number.
 TYPES = {
     1: ("weight_kg", "Weight", "kg"),
+    4: ("height_m", "Height", "m"),
     5: ("fat_free_kg", "Fat-free mass", "kg"),
     6: ("fat_pct", "Body fat", "%"),
     8: ("fat_kg", "Fat mass", "kg"),
+    9: ("bp_dia", "Diastolic blood pressure", "mmHg"),
+    10: ("bp_sys", "Systolic blood pressure", "mmHg"),
     11: ("heart_rate", "Standing heart rate", "bpm"),
     76: ("muscle_kg", "Muscle mass", "kg"),
     77: ("hydration_kg", "Water", "kg"),
@@ -51,6 +54,9 @@ TYPES = {
     168: ("ecw_kg", "Extracellular water", "kg"),
     169: ("icw_kg", "Intracellular water", "kg"),
     170: ("visceral_fat", "Visceral fat index", ""),
+    196: ("eda_score", "Electrodermal activity score (feet)", ""),
+    226: ("bmr_kcal", "Basal metabolic rate", "kcal/day"),
+    227: ("metabolic_age", "Metabolic age", "years"),
 }
 NAME = {t: v[0] for t, v in TYPES.items()}
 

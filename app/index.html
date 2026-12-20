@@ -212,6 +212,7 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .soon{border-style:dashed;background:transparent}
 .soon ul{margin:4px 0 0;padding-left:18px;display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .soon li b{color:var(--ink);font:600 14px/1.3 "Source Sans 3",sans-serif}
+.dsub{margin:8px 0 0;font:700 17px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
 .gtable{width:100%;border-collapse:collapse;font-size:14px}
 .gtable td{padding:3px 0;border-bottom:1px solid var(--line)}
 .gtable td:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -1453,29 +1454,59 @@ function renderDashPage() {
     ['HRV', 'rMSSD from a short morning recording, using the beat-to-beat intervals'],
     ['Heart-rate recovery', 'beats dropped in the 60 s after a hard effort']]));
 
-  // Body
+  // Body (Withings scale)
   const bo = sec('Body');
-  const wr = done.filter((r) => r.weight_lb != null);
   if (!rows.some((r) => r.weight_lb != null)) {
     bo.append(soon('Waiting on the Withings connection (More › Settings › Connect Withings)', [
-      ['Weight', 'weekly average and trend'],
-      ['Body fat and lean mass', 'percent and pounds']]));
-  } else {
-    const firstW = wr[0], lastW = wr[wr.length - 1];
-    const d = firstW && lastW && firstW !== lastW ? Math.round((lastW.weight_lb - firstW.weight_lb) * 10) / 10 : null;
-    bo.append(el('div', {class: 'tiles'},
-      tile(lastW ? lastW.weight_lb.toFixed(1) : '—', 'lb', 'Weight, last full week’s average'),
-      tile(d == null ? '—' : (d > 0 ? '+' : '') + d, 'lb', 'Change across the range'),
-      tile(lastW && lastW.body_fat_pct != null ? r1(lastW.body_fat_pct) : '—', '%', 'Body fat, last full week'),
-      tile(r1(avg(done.map((r) => r.weigh_ins || 0))), 'per week', 'Weigh-ins')));
-    bo.append(weekChart(rows, (r) => r.weight_lb, {title: 'Weight', unit: 'lb', dp: 1, extra: (r) => ' · ' + (r.weigh_ins || 0) + ' weigh-ins'}));
-    bo.append(weekChart(rows, (r) => r.body_fat_pct, {title: 'Body fat', unit: '%', h: 96}));
-    bo.append(weekChart(rows, (r) => r.lean_mass_lb, {title: 'Lean (fat-free) mass', unit: 'lb', h: 96, dp: 1}));
-    bo.append(weekChart(rows, (r) => r.muscle_mass_lb, {title: 'Muscle mass', unit: 'lb', h: 96, dp: 1}));
+      ['Weight and composition', 'weekly averages and trends'], ['Heart and vessels', 'standing heart rate, vascular age']]));
+    return;
   }
+  const lastOf = (k) => [...done].reverse().find((r) => r[k] != null);
+  const firstOf = (k) => done.find((r) => r[k] != null);
+  const lw = lastOf('weight_lb'), lf = lastOf('body_fat_pct'), lh = lastOf('standing_hr'), lv = lastOf('vascular_age');
+  bo.append(el('div', {class: 'tiles'},
+    tile(lw ? lw.weight_lb.toFixed(1) : '—', 'lb', 'Weight, last full week'),
+    tile(lf ? lf.body_fat_pct.toFixed(1) : '—', '%', 'Body fat, last full week'),
+    tile(lh ? Math.round(lh.standing_hr) : '—', 'bpm', 'Standing heart rate, last full week'),
+    tile(lv ? lv.vascular_age.toFixed(1) : '—', 'years', 'Vascular age, last full week')));
+  // Start of the range against its end, one row per reading.
+  const BODY = [['weight_lb', 'Weight', 'lb', 1], ['body_fat_pct', 'Body fat', '%', 1], ['fat_mass_lb', 'Fat mass', 'lb', 1],
+    ['lean_mass_lb', 'Lean mass', 'lb', 1], ['muscle_mass_lb', 'Muscle mass', 'lb', 1], ['water_lb', 'Water', 'lb', 1], ['bone_lb', 'Bone mass', 'lb', 1],
+    ['visceral_fat', 'Visceral fat index', '', 1], ['standing_hr', 'Standing heart rate', 'bpm', 0], ['vascular_age', 'Vascular age', 'yr', 1],
+    ['eda_score', 'Electrodermal activity', '', 0], ['bmr_kcal', 'Basal metabolic rate', 'kcal', 0], ['metabolic_age', 'Metabolic age', 'yr', 0],
+    ['bp_sys', 'Blood pressure, systolic', 'mmHg', 0], ['bp_dia', 'Blood pressure, diastolic', 'mmHg', 0]];
+  const ct = el('table', {class: 'gtable'});
+  ct.append(el('tr', {}, el('td', {class: 'meta', text: ''}), el('td', {class: 'meta', text: 'start → now'}), el('td', {class: 'meta', text: 'change'})));
+  for (const [k, name, unit, dp] of BODY) {
+    const a0 = firstOf(k), a1 = lastOf(k);
+    if (!a0 || !a1) continue;
+    const dv = a1[k] - a0[k];
+    ct.append(el('tr', {}, el('td', {text: name}), el('td', {text: a0[k].toFixed(dp) + ' → ' + a1[k].toFixed(dp) + (unit ? ' ' + unit : '')}),
+      el('td', {text: (dv > 0 ? '+' : dv < 0 ? '−' : '') + Math.abs(dv).toFixed(dp)})));
+  }
+  bo.append(el('article', {class: 'card pcard'}, el('div', {class: 'phd'}, el('b', {text: 'Across the range'})),
+    el('div', {class: 'meta', text: 'First full week with a reading against the last, weekly averages.'}), ct));
+  const sub = (t) => bo.append(el('h3', {class: 'dsub', text: t}));
+  sub('Composition');
+  bo.append(weekChart(rows, (r) => r.weight_lb, {title: 'Weight', unit: 'lb', dp: 1, extra: (r) => ' · ' + (r.weigh_ins || 0) + ' weigh-ins'}));
+  bo.append(weekChart(rows, (r) => r.body_fat_pct, {title: 'Body fat', unit: '%', h: 96, dp: 1}));
+  bo.append(weekChart(rows, (r) => r.fat_mass_lb, {title: 'Fat mass', unit: 'lb', h: 96, dp: 1}));
+  bo.append(weekChart(rows, (r) => r.lean_mass_lb, {title: 'Lean (fat-free) mass', unit: 'lb', h: 96, dp: 1}));
+  bo.append(weekChart(rows, (r) => r.muscle_mass_lb, {title: 'Muscle mass', unit: 'lb', h: 96, dp: 1}));
+  bo.append(weekChart(rows, (r) => r.visceral_fat, {title: 'Visceral fat index', unit: '', h: 96, dp: 1}));
+  bo.append(weekChart(rows, (r) => r.water_lb, {title: 'Body water', unit: 'lb', h: 96, dp: 1}));
+  bo.append(el('p', {class: 'meta', text: 'Composition comes from bioimpedance, which shifts with hydration, food and time of day; read the trend over weeks, not single readings.'}));
+  sub('Heart and vessels');
+  bo.append(weekChart(rows, (r) => r.standing_hr, {title: 'Standing heart rate', unit: 'bpm', h: 96, dp: 0, note: 'Measured while you stand on the scale. Like ride efficiency, it tends to fall as aerobic fitness rises.'}));
+  bo.append(weekChart(rows, (r) => r.vascular_age, {title: 'Vascular age', unit: 'years', h: 96, dp: 1, note: 'Withings’ estimate from pulse wave velocity (arterial stiffness), relative to its users of your age.'}));
+  if (rows.some((r) => r.bp_sys != null)) bo.append(weekChart(rows, (r) => r.bp_sys, {title: 'Blood pressure (systolic)', unit: 'mmHg', h: 96, dp: 0, extra: (r) => (r.bp_dia != null ? ' / ' + Math.round(r.bp_dia) + ' diastolic' : '') + ' · ' + (r.bp_readings || 0) + ' readings'}));
+  sub('Nerves and metabolism');
+  bo.append(weekChart(rows, (r) => r.eda_score, {title: 'Electrodermal activity score', unit: '', h: 96, dp: 0, note: 'Sweat-gland response in the soles of the feet; a wellness indicator that varies with conditions at the time.'}));
+  bo.append(weekChart(rows, (r) => r.bmr_kcal, {title: 'Basal metabolic rate', unit: 'kcal/day', h: 96, dp: 0}));
+  bo.append(weekChart(rows, (r) => r.metabolic_age, {title: 'Metabolic age', unit: 'years', h: 96, dp: 0}));
   bo.append(soon('Planned for body', [
-    ['Visceral fat, standing heart rate, water', 'forge stores whatever the scale sends; charts to come'],
-    ['Vascular age, nerve health', 'only on Withings’ paid Advanced plan']]));
+    ['Daily view', 'every weigh-in, not just weekly averages'],
+    ['Fitness cross-check', 'standing heart rate beside ride efficiency and zone 2 time']]));
 }
 
 // ---- History: workouts and rides, week by week ----

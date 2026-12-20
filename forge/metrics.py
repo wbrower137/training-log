@@ -14,8 +14,12 @@ from . import config, db, hr
 from .sync_peloton import per_second
 
 KG_LB = 2.2046226218
-# weekly column -> (Withings meastype, multiplier): weight, fat-free mass, fat ratio, muscle mass
-BODY_COLS = {"weight_lb": (1, KG_LB), "body_fat_pct": (6, 1), "lean_mass_lb": (5, KG_LB), "muscle_mass_lb": (76, KG_LB)}
+# Weekly body columns: column -> (Withings meastype, multiplier). Each is the mean of the week's readings.
+BODY_COLS = {
+    "weight_lb": (1, KG_LB), "body_fat_pct": (6, 1), "fat_mass_lb": (8, KG_LB), "lean_mass_lb": (5, KG_LB),
+    "muscle_mass_lb": (76, KG_LB), "water_lb": (77, KG_LB), "bone_lb": (88, KG_LB), "visceral_fat": (170, 1),
+    "standing_hr": (11, 1), "vascular_age": (155, 1), "eda_score": (196, 1), "bmr_kcal": (226, 1),
+    "metabolic_age": (227, 1), "bp_sys": (10, 1), "bp_dia": (9, 1)}
 MAIN_LIFTS = ("squat", "bench", "rdl", "dbrow", "landminepress", "hipthrust")
 E1RM_MAX_REPS = 10            # sets above this overstate the estimate and are ignored
 PAIN_SITES = ("low_back", "shoulder_left", "shoulder_right")
@@ -139,7 +143,7 @@ def weekly(conn, through=None):
                         "rides": 0, "ride_min": 0, "vo2_sessions": 0, "vo2_min": 0, "z2_min": 0,
                         "hr_sessions": 0, "hr_min": 0, "hr_z2_min": 0,
                         "best_180s_w": None, "best_1200s_w": None,
-                        "weigh_ins": 0, **{k: None for k in BODY_COLS}}
+                        "weigh_ins": 0, "bp_readings": 0, **{k: None for k in BODY_COLS}}
         return weeks[k]
 
     # While Fitbod and this logger run side by side, a day logged in both counts once: this logger's copy.
@@ -191,16 +195,15 @@ def weekly(conn, through=None):
 
     # Withings weigh-ins: the week's mean of each reading, in pounds and percent.
     body = {}
-    for r in conn.execute("SELECT grpid, type, local_date, value FROM body_measures WHERE type IN (1, 5, 6, 76)"):
-        k = week_start(r["local_date"])
-        b = body.setdefault(k, {"groups": set(), 1: [], 5: [], 6: [], 76: []})
-        b["groups"].add(r["grpid"])
-        b[r["type"]].append(r["value"])
+    types = sorted({t for t, _ in BODY_COLS.values()})
+    for r in conn.execute(f"SELECT type, local_date, value FROM body_measures WHERE type IN ({','.join(map(str, types))})"):
+        body.setdefault(week_start(r["local_date"]), {}).setdefault(r["type"], []).append(r["value"])
     for k, b in body.items():
         row = wk(k)
-        row["weigh_ins"] = len(b["groups"])
+        row["weigh_ins"] = len(b.get(1, []))
+        row["bp_readings"] = len(b.get(10, []))
         for col, (t, scale) in BODY_COLS.items():
-            if b[t]:
+            if b.get(t):
                 row[col] = round(sum(b[t]) / len(b[t]) * scale, 1)
 
     if not weeks:
