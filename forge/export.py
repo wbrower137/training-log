@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import withings, config, db, hr, metrics
+from . import oura, withings, config, db, hr, metrics
 
 SESSION_COLS = ["id", "date", "template", "started_at", "finished_at", "updated_at", "warmup", "swaps", "note", "source"]
 # extras: what the phone recorded beyond the sets, as JSON: ramp sets done, step-up box height (inches).
@@ -115,6 +115,13 @@ def write_files(conn, repo: Path) -> int:
         rows = [{"local_date": r["local_date"], "measured_at": r["measured_at"], "grpid": r["grpid"], "type": r["type"],
                  "name": withings.NAME.get(r["type"], ""), "value": r["value"]} for r in body]
         changed += _write_if_changed(repo / "body" / "measures.csv", _csv(["local_date", "measured_at", "grpid", "type", "name", "value"], rows))
+    for kind in oura.KINDS:
+        docs = conn.execute("SELECT data FROM oura_docs WHERE kind = ? ORDER BY day, id", (kind,)).fetchall()
+        if docs:
+            changed += _write_if_changed(repo / "oura" / f"{kind}.jsonl", "".join(r["data"] + "\n" for r in docs))
+    ns = oura.nights(conn)
+    if ns:
+        changed += _write_if_changed(repo / "oura" / "nights.csv", _csv(list(ns[0]), list(reversed(ns))))
     weeks = metrics.weekly(conn)
     if weeks:
         changed += _write_if_changed(repo / "metrics" / "weekly.csv", _csv(list(weeks[0]), weeks))

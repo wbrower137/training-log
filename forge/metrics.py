@@ -10,7 +10,7 @@ import re
 import sys
 from datetime import date, timedelta
 
-from . import config, db, hr
+from . import oura, config, db, hr
 from .sync_peloton import per_second
 
 KG_LB = 2.2046226218
@@ -20,6 +20,10 @@ BODY_COLS = {
     "muscle_mass_lb": (76, KG_LB), "water_lb": (77, KG_LB), "bone_lb": (88, KG_LB), "visceral_fat": (170, 1),
     "standing_hr": (11, 1), "vascular_age": (155, 1), "eda_score": (196, 1), "bmr_kcal": (226, 1),
     "metabolic_age": (227, 1), "bp_sys": (10, 1), "bp_dia": (9, 1)}
+# Weekly sleep columns from Oura nights: column -> (night field, decimals). Means over the week's nights.
+SLEEP_COLS = {"sleep_h": ("sleep_h", 2), "deep_h": ("deep_h", 2), "rem_h": ("rem_h", 2), "sleep_eff": ("efficiency", 0),
+              "sleep_score": ("sleep_score", 0), "readiness": ("readiness", 0), "sleep_rhr": ("rhr", 1),
+              "sleep_hrv": ("hrv", 1), "breath": ("breath", 1)}
 MAIN_LIFTS = ("squat", "bench", "rdl", "dbrow", "landminepress", "hipthrust")
 E1RM_MAX_REPS = 10            # sets above this overstate the estimate and are ignored
 PAIN_SITES = ("low_back", "shoulder_left", "shoulder_right")
@@ -143,7 +147,8 @@ def weekly(conn, through=None):
                         "rides": 0, "ride_min": 0, "vo2_sessions": 0, "vo2_min": 0, "z2_min": 0,
                         "hr_sessions": 0, "hr_min": 0, "hr_z2_min": 0,
                         "best_180s_w": None, "best_1200s_w": None,
-                        "weigh_ins": 0, "bp_readings": 0, **{k: None for k in BODY_COLS}}
+                        "weigh_ins": 0, "bp_readings": 0, **{k: None for k in BODY_COLS},
+                        "nights": 0, **{k: None for k in SLEEP_COLS}}
         return weeks[k]
 
     # While Fitbod and this logger run side by side, a day logged in both counts once: this logger's copy.
@@ -205,6 +210,18 @@ def weekly(conn, through=None):
         for col, (t, scale) in BODY_COLS.items():
             if b.get(t):
                 row[col] = round(sum(b[t]) / len(b[t]) * scale, 1)
+
+    # Oura: one night per day (the main sleep); weekly means.
+    by = {}
+    for n in oura.nights(conn):
+        by.setdefault(week_start(n["day"]), []).append(n)
+    for k, ns in by.items():
+        row = wk(k)
+        row["nights"] = len(ns)
+        for col, (field, dp) in SLEEP_COLS.items():
+            v = [n[field] for n in ns if n.get(field) is not None]
+            if v:
+                row[col] = round(sum(v) / len(v), dp)
 
     if not weeks:
         return []

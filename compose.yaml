@@ -26,3 +26,8 @@ services:
       TL_WITHINGS_SECRET: ${TL_WITHINGS_SECRET:-}
       TL_WITHINGS_REDIRECT: ${TL_WITHINGS_REDIRECT:-https://wbrower137.github.io/training-log/withings/callback.html}
       TL_WITHINGS_MINUTES: ${TL_WITHINGS_MINUTES:-60}
+      TL_OURA_CLIENT_ID: ${TL_OURA_CLIENT_ID:-}
+      TL_OURA_SECRET: ${TL_OURA_SECRET:-}
+      TL_OURA_REDIRECT: ${TL_OURA_REDIRECT:-https://wbrower137.github.io/training-log/oura/callback.html}
+      TL_OURA_MINUTES: ${TL_OURA_MINUTES:-60}
+      TL_HC_OURA: ${TL_HC_OURA:-}

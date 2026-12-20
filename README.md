@@ -24,7 +24,8 @@ Nothing here depends on a vendor at run time. The code runs on a home Linux serv
 | 5 | Heart rate recordings off the bike: the Cardio iPhone app ([`ios/`](ios/README.md)) records a Bluetooth strap with the phone locked and uploads to forge; zone 2 time joins the weekly total | First version |
 | 6 | Trends dashboard by activity (overview, strength, cycling, heart rate, body); Withings scale pulled hourly ([INSTALL step 8](INSTALL.md)) | Built |
 | 7 | The app opens on Today: what the week plan says to do today (lift, ride or rest), this week against the plan's targets, and the plan against what was done day by day. Sections: Today · Log · Trends · More; a session started today and not closed out reopens straight into Log | Built |
-| Later | Sleep (Eight Sleep), the Cardio app through TestFlight | Not started |
+| 8 | Oura ring pulled hourly ([INSTALL step 9](INSTALL.md)): sleep on Trends, last night against your 4-week average on Today | Built |
+| Later | The Cardio app through TestFlight | Not started |
 
 Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; this repository holds code only and never contains training data.
 

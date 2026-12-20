@@ -63,6 +63,20 @@ Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/m
 | `bmr_kcal`, `metabolic_age` | Mean basal metabolic rate and metabolic age (types 226, 227) |
 | `bp_sys`, `bp_dia` | Mean systolic and diastolic blood pressure (types 10, 9) |
 
+## Sleep (Oura)
+
+Each night is the day's longest `long_sleep` period from Oura (naps and short rests don't count); `oura/nights.csv` in the data repo lists them, and `oura/*.jsonl` holds every document as Oura sent it.
+
+| Column | Definition |
+|---|---|
+| `nights` | Nights with a main sleep that week |
+| `sleep_h`, `deep_h`, `rem_h` | Mean total sleep, deep and REM per night, hours |
+| `sleep_eff` | Mean sleep efficiency (%) |
+| `sleep_score`, `readiness` | Mean of Oura's daily sleep and readiness scores |
+| `sleep_rhr` | Mean of each night's lowest heart rate |
+| `sleep_hrv` | Mean of each night's average HRV (rMSSD, ms) |
+| `breath` | Mean breathing rate (per minute) |
+
 ## Weekly status
 
 | Column | Definition |

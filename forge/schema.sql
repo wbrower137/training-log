@@ -160,9 +160,21 @@ CREATE TABLE IF NOT EXISTS body_measures (
 );
 CREATE INDEX IF NOT EXISTS body_measures_date ON body_measures (local_date);
 
+-- Oura ring documents, kept whole as Oura sends them (forge/oura.py): kind is the API collection
+-- (sleep, daily_sleep, daily_readiness, daily_activity, workout, daily_spo2, daily_stress).
+CREATE TABLE IF NOT EXISTS oura_docs (
+  kind       TEXT NOT NULL,
+  id         TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  data       TEXT NOT NULL,              -- JSON
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (kind, id)
+);
+CREATE INDEX IF NOT EXISTS oura_docs_day ON oura_docs (kind, day);
+
 CREATE TABLE IF NOT EXISTS sync_runs (
   id          INTEGER PRIMARY KEY,
-  source      TEXT NOT NULL,               -- peloton | withings | export | backup
+  source      TEXT NOT NULL,               -- peloton | withings | oura | export | backup
   started_at  TEXT NOT NULL,
   finished_at TEXT,
   ok          INTEGER,

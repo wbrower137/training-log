@@ -28,6 +28,8 @@ API (JSON):
   POST /api/withings/disconnect         forget the Withings tokens
   POST /api/sync/withings               pull new weigh-ins now
   GET  /api/body/measures?since=D       weigh-ins, newest first
+  GET  /api/oura/status | connect | callback, POST /api/oura/disconnect, POST /api/sync/oura   as for Withings
+  GET  /api/sleep/nights?since=D        one row per night from Oura (main sleep + daily scores), newest first
 Everything else is served from app/.
 """
 import json
@@ -44,7 +46,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from . import config, db, export, hr, metrics, sync_peloton, withings
+from . import config, db, export, hr, metrics, oura, sync_peloton, withings
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
@@ -285,7 +287,7 @@ def health(conn, build=None):
         "time": db.now_iso(),
         "build": build or build_info(),
         "counts": {t: count(t) for t in ("strength_sessions", "strength_sets", "peloton_workouts", "peloton_samples")},
-        "last": {k: db.last_run(conn, k) for k in ("peloton", "withings", "export", "backup")},
+        "last": {k: db.last_run(conn, k) for k in ("peloton", "withings", "oura", "export", "backup")},
         "latest_ride": dict(conn.execute(
             "SELECT id, local_date, title, duration_s, avg_power, best_180s_w FROM peloton_workouts "
             "ORDER BY start_time DESC LIMIT 1").fetchone() or {}) or None,
@@ -311,10 +313,12 @@ class Jobs:
         self.export_due = None          # time after which a pending export runs
         self.next_peloton = time.time() + 20
         self.next_withings = time.time() + 45
+        self.next_oura = time.time() + 75
         self.last_backup_day = None
         self.lock = threading.Lock()
         self.peloton_lock = threading.Lock()
         self.withings_lock = threading.Lock()
+        self.oura_lock = threading.Lock()
 
     def mark_dirty(self, delay=60):
         with self.lock:
@@ -347,6 +351,19 @@ class Jobs:
             self.mark_dirty(0)
         return ok, added, msg
 
+    def run_oura(self):
+        if not self.oura_lock.acquire(blocking=False):
+            return True, 0, "a pull is already running"
+        try:
+            ok, added, msg = oura.run_once(db.connect(self.db_path, init=False))
+        finally:
+            self.oura_lock.release()
+        if msg != "not connected":
+            ping(config.HC_OURA, ok, msg)
+        if added:
+            self.mark_dirty(0)
+        return ok, added, msg
+
     def run_export(self):
         with self.lock:
             self.export_due = None
@@ -371,6 +388,9 @@ class Jobs:
         if now >= self.next_withings:
             self.next_withings = now + config.WITHINGS_MINUTES * 60
             self.run_withings()
+        if now >= self.next_oura:
+            self.next_oura = now + config.OURA_MINUTES * 60
+            self.run_oura()
         if self.export_due is not None and now >= self.export_due:
             self.run_export()
         local = datetime.now(ZoneInfo(config.TZ))
@@ -543,6 +563,36 @@ def make_handler(db_path, jobs):
                 if method == "POST" and url.path == "/api/sync/withings":
                     ok, added, msg = jobs.run_withings()
                     return self._json(200 if ok else 502, {"ok": ok, "added": added, "message": msg})
+                if method == "GET" and url.path == "/api/oura/status":
+                    return self._json(200, oura.status(conn))
+                if method == "GET" and url.path == "/api/oura/connect":
+                    try:
+                        target = oura.start_url(self._origin())
+                    except oura.OuraError as e:
+                        return self._html(400, "Can't connect Oura", str(e))
+                    self.send_response(302)
+                    self.send_header("Location", target)
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
+                if method == "GET" and url.path == "/api/oura/callback":
+                    if q.get("error") or not q.get("code"):
+                        return self._html(400, "Oura didn't connect", "Oura sent back: " + (q.get("error") or "no code") + ". Try again from Settings.")
+                    try:
+                        oura.finish(q["code"], q.get("state", ""))
+                    except (oura.OuraError, OSError, KeyError, ValueError) as e:
+                        return self._html(400, "Oura didn't connect", str(e))
+                    threading.Thread(target=jobs.run_oura, daemon=True).start()
+                    return self._html(200, "Oura connected ✓", "Forge is pulling your sleep history now (the first pull can take a few minutes), then checks every hour. It shows on Trends under Sleep.")
+                if method == "POST" and url.path == "/api/oura/disconnect":
+                    oura.disconnect()
+                    return self._json(200, {"ok": True})
+                if method == "POST" and url.path == "/api/sync/oura":
+                    ok, added, msg = jobs.run_oura()
+                    return self._json(200 if ok else 502, {"ok": ok, "added": added, "message": msg})
+                if method == "GET" and url.path == "/api/sleep/nights":
+                    return self._json(200, oura.nights(conn, since))
                 if method == "GET" and url.path == "/api/body/measures":
                     return self._json(200, withings.measures(conn, since))
                 if method == "POST" and url.path == "/api/export":

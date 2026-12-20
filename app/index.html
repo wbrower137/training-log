@@ -1196,7 +1196,7 @@ function renderMore() {
   item('history', 'Workouts and rides, week by week');
   item('rules', 'How each lift’s weight is chosen');
   item('templates', 'What goes in A, B and Full · rarely changed');
-  item('settings', 'Bar and plates, max heart rate, Withings scale, sound, testing mode, CSV');
+  item('settings', 'Bar and plates, max heart rate, Withings scale, Oura ring, sound, testing mode, CSV');
   const st = statusSummary();
   item('status', 'Build ' + PAGE_BUILD + ' · forge, saves, sync, backups', st.badge, st.warn);
   main.append(nav);
@@ -1413,6 +1413,18 @@ function renderToday() {
   }
   if (ti < 6) hero.append(el('div', {class: 'meta', text: 'Tomorrow: ' + planLabel(plan[ti + 1]).replace(' · ', ' — ')}));
   main.append(hero);
+  // Last night, from Oura, if connected: the parts, against your own 4-week average. No blended score of ours.
+  if (!fresh('lastnight', 600000)) fetchRemote('lastnight', 'sleep/nights?since=' + addDays(today, -35));
+  const N = (remote.lastnight || {}).data || [];
+  const ln = N[0];
+  if (ln && ln.day >= addDays(today, -1)) {
+    const base = N.slice(1, 29);
+    const av = (k) => { const v = base.map((x) => x[k]).filter((x) => x != null); return v.length >= 7 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const cmp = (k, v, fmt, up) => { const a = av(k); if (v == null) return '—'; if (a == null) return fmt(v); const d = v - a; return fmt(v) + ' (' + (Math.abs(d) < (up || 0.5) ? 'usual' : (d > 0 ? '+' : '−') + fmt(Math.abs(d)).replace(/ h /, ':').replace(/ bpm| ms/, '')) + ')'; };
+    main.append(el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'Last night'}), el('span', {class: 'meta', text: 'Oura · vs your 4-week average'})),
+      kv([['Sleep', cmp('sleep_h', ln.sleep_h, hm, 0.25)], ['HRV', cmp('hrv', ln.hrv, (x) => Math.round(x) + ' ms', 3)], ['Resting heart rate', cmp('rhr', ln.rhr, (x) => Math.round(x) + ' bpm', 2)],
+        ['Readiness (Oura’s score)', ln.readiness != null ? String(ln.readiness) : '—']])));
+  }
 
   // This week against the plan's targets.
   const bars = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'This week'}), el('span', {class: 'meta', text: fmtDay(wk0).replace(/^\w+, /, '') + ' – ' + fmtDay(addDays(wk0, 6)).replace(/^\w+, /, '')})));
@@ -1613,6 +1625,24 @@ function renderDashPage() {
     ['HRV', 'rMSSD from a short morning recording, using the beat-to-beat intervals'],
     ['Heart-rate recovery', 'beats dropped in the 60 s after a hard effort']]));
 
+  // Sleep (Oura)
+  if (rows.some((r) => r.nights)) {
+    const sl = sec('Sleep');
+    const lastS = (k) => [...done].reverse().find((r) => r[k] != null);
+    const a = lastS('sleep_h'), b = lastS('sleep_hrv'), c = lastS('sleep_rhr'), e = lastS('readiness');
+    sl.append(el('div', {class: 'tiles'},
+      tile(a ? hm(a.sleep_h) : '—', '', 'Sleep a night, last full week'),
+      tile(b ? b.sleep_hrv.toFixed(0) : '—', 'ms', 'HRV overnight, last full week'),
+      tile(c ? c.sleep_rhr.toFixed(0) : '—', 'bpm', 'Resting heart rate overnight'),
+      tile(e ? e.readiness.toFixed(0) : '—', '', 'Readiness (Oura’s score)')));
+    sl.append(weekChart(rows, (r) => r.sleep_h, {title: 'Sleep a night', unit: 'h', dp: 2, extra: (r) => ' · ' + (r.nights || 0) + ' nights' + (r.deep_h != null ? ' · deep ' + hm(r.deep_h) + ', REM ' + hm(r.rem_h) : '')}));
+    sl.append(weekChart(rows, (r) => r.sleep_hrv, {title: 'HRV overnight', unit: 'ms', h: 96, dp: 0, note: 'Oura’s overnight average (rMSSD). Tends to rise with aerobic fitness and recovery, and drop with stress, illness, alcohol and hard training.'}));
+    sl.append(weekChart(rows, (r) => r.sleep_rhr, {title: 'Resting heart rate overnight', unit: 'bpm', h: 96, dp: 0, note: 'The night’s lowest heart rate. A cleaner fitness signal than the scale’s standing reading.'}));
+    sl.append(weekChart(rows, (r) => r.sleep_score, {title: 'Sleep score (Oura)', unit: '', h: 96, dp: 0}));
+    sl.append(weekChart(rows, (r) => r.readiness, {title: 'Readiness (Oura)', unit: '', h: 96, dp: 0}));
+    sl.append(weekChart(rows, (r) => r.breath, {title: 'Breathing rate overnight', unit: '/min', h: 96, dp: 1}));
+  }
+
   // Body (Withings scale)
   const bo = sec('Body');
   if (!rows.some((r) => r.weight_lb != null)) {
@@ -1741,7 +1771,7 @@ function renderHistoryPage() {
 // ---- Settings ----
 function renderSettingsPage() {
   pageHead('settings');
-  main.append(renderGear(), renderBands(), renderHeart(), renderWithings(), renderSound(), renderTesting(), renderData());
+  main.append(renderGear(), renderBands(), renderHeart(), renderWithings(), renderOura(), renderSound(), renderTesting(), renderData());
 }
 let wDisc = false;
 function renderWithings() {
@@ -1770,6 +1800,37 @@ function renderWithings() {
       delete remote.wstatus; render();
     }})));
   sec.append(el('div', {class: 'meta', text: 'Disconnecting deletes the sign-in on forge; the weigh-ins already pulled stay.'}));
+  return sec;
+}
+let oDisc = false;
+const hm = (h) => (h == null ? '—' : Math.floor(h) + ' h ' + String(Math.round((h % 1) * 60)).padStart(2, '0'));
+function renderOura() {
+  if (!fresh('ostatus', 30000)) fetchRemote('ostatus', 'oura/status');
+  const sec = el('section', {class: 'gear'}, el('h2', {text: 'Oura ring'}));
+  const O = remote.ostatus || {}, o = O.data;
+  if (!o) { sec.append(el('div', {class: 'meta', text: O.err ? 'Couldn’t reach forge.' : 'Checking…'})); return sec; }
+  if (!o.configured) { sec.append(el('div', {class: 'meta', text: 'Not set up on forge yet: put TL_OURA_CLIENT_ID and TL_OURA_SECRET in ~/training-log/.env, then rebuild (INSTALL step 9).'})); return sec; }
+  if (!o.connected) {
+    sec.append(el('div', {class: 'meta', text: 'Sign in to Oura once and approve access. Oura sends you to a relay page, which brings you straight back to forge. Forge then pulls your history and checks every hour.'}),
+      el('div', {class: 'tools'}, el('button', {type: 'button', text: 'Connect Oura', onclick: () => { location.href = 'api/oura/connect'; }})));
+    return sec;
+  }
+  const r = o.last, l = o.latest;
+  sec.append(kv([
+    ['Last pull', r ? (r.ok ? '✓ ' : '✗ ') + fmtWhen(r.finished_at) : 'not yet', r ? (r.ok ? 'ok-t' : 'bad-t') : ''],
+    ['Nights on forge', String(o.count)],
+    ['Last night', l ? fmtDay(l.day) + ' · ' + hm(l.sleep_h) + (l.hrv != null ? ' · HRV ' + l.hrv : '') : '—']]));
+  if (r && r.message && /not available/.test(r.message)) sec.append(el('div', {class: 'meta', text: r.message}));
+  if (r && !r.ok) sec.append(el('div', {class: 'bad-t', text: r.message}));
+  sec.append(el('div', {class: 'tools'},
+    el('button', {type: 'button', text: 'Pull now', onclick: async (e) => { await runJob(e, 'sync/oura'); delete remote.ostatus; delete remote.weeks; delete remote.lastnight; render(); }}),
+    el('button', {type: 'button', text: oDisc ? 'Tap again to disconnect' : 'Disconnect', onclick: async () => {
+      if (!oDisc) { oDisc = true; render(); setTimeout(() => { oDisc = false; render(); }, 4000); return; }
+      oDisc = false;
+      try { await fetch('api/oura/disconnect', {method: 'POST'}); } catch (err) {}
+      delete remote.ostatus; render();
+    }})));
+  sec.append(el('div', {class: 'meta', text: 'Disconnecting deletes the sign-in on forge; the nights already pulled stay.'}));
   return sec;
 }
 function renderSound() {
@@ -1837,7 +1898,7 @@ function renderStatusPage() {
   }
 
   const jobs = el('section', {class: 'gear'}, el('h2', {text: 'Background jobs'}));
-  const names = {peloton: 'Peloton sync (every 30 min)', withings: 'Withings pull (hourly)', export: 'Copy to GitHub', backup: 'Nightly snapshot'};
+  const names = {peloton: 'Peloton sync (every 30 min)', withings: 'Withings pull (hourly)', oura: 'Oura pull (hourly)', export: 'Copy to GitHub', backup: 'Nightly snapshot'};
   const last = (h && h.last) || {};
   jobs.append(kv(Object.entries(names).map(([k, n]) => { const r = last[k]; return [n, r ? (r.ok ? '✓ ' : '✗ ') + fmtWhen(r.finished_at) : h ? 'not run yet' : '…', r ? (r.ok ? 'ok-t' : 'bad-t') : '']; })));
   for (const [k, n] of Object.entries(names)) { const r = last[k]; if (r && r.message) jobs.append(el('div', {class: 'meta', text: n.replace(/ \(.*\)/, '') + ': ' + r.message})); }

@@ -133,6 +133,7 @@ exclude_patterns:
   - /home/<you>/training-log/data/training.sqlite3*
   - /home/<you>/training-log/data/peloton_auth.json
   - /home/<you>/training-log/data/withings_auth.json
+  - /home/<you>/training-log/data/oura_auth.json
   - /home/<you>/training-log/data/ssh
 ```
 
@@ -183,4 +184,13 @@ Forge pulls weigh-ins (weight, body fat, lean and muscle mass, and whatever else
 4. **Connect** from the gym log: More → Settings → Withings scale → Connect Withings. Use the app through its `https://….ts.net` address. After you approve, you land on a forge page saying it's connected, and the first pull starts.
 
 The sign-in is saved in `data/withings_auth.json` (mode 600; add it to the Borg exclusions in step 6). Optional: `TL_HC_WITHINGS` pings Healthchecks after each pull; `TL_WITHINGS_MINUTES` changes the hourly interval (10 minutes at the least, Withings' limit).
+
+## 9. Oura ring (optional)
+
+Forge pulls sleep, readiness, activity, workouts, SpO2 and stress every hour, keeping each document whole (`oura_docs`), and charts sleep, overnight HRV and resting heart rate. Needs an active Oura Membership for Gen3 and later rings.
+
+1. GitHub Pages must be on (step 8.1); it also serves `docs/oura/callback.html`, `docs/privacy.html` and `docs/terms.html`.
+2. Register an API application at https://cloud.ouraring.com/oauth/applications. Website: the repo; privacy and terms: `https://<github user>.github.io/training-log/privacy.html` and `.../terms.html`; redirect URI: `https://<github user>.github.io/training-log/oura/callback.html`. Scopes: personal, daily, heartrate, workout, session, SpO2, stress, heart health.
+3. Add `TL_OURA_CLIENT_ID=...` and `TL_OURA_SECRET=...` to `.env` (and `TL_OURA_REDIRECT` if your GitHub user isn't `wbrower137`), then `docker compose up -d --build`.
+4. More → Settings → Oura ring → Connect Oura. The first pull reaches back to `TL_OURA_START` (default 2020-01-01) and can take a few minutes. `data/oura_auth.json` (mode 600) holds the sign-in; keep it out of Borg (step 6). Optional: `TL_HC_OURA`, `TL_OURA_MINUTES`.
 
