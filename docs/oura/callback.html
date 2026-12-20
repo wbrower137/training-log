@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Oura sign-in: back to forge</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:3em auto;padding:0 1em;color:#222}</style>
+</head>
+<body>
+<p id="msg">Sending you back to forge…</p>
+<script>
+// Oura and Withings only redirect to a public https URL, and forge is reachable only on the tailnet.
+// So Oura sends the browser here, and this page forwards the same query string to forge.
+// Forge put its own address in `state` (random.<base64url origin>); only an https *.ts.net origin is accepted,
+// so this page can't be used to redirect anywhere else. Nothing is stored or sent anywhere but forge.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var state = q.get('state') || '';
+  var part = state.split('.')[1] || '';
+  var origin = '';
+  try { origin = atob(part.replace(/-/g, '+').replace(/_/g, '/')); } catch (e) {}
+  var msg = document.getElementById('msg');
+  if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(origin)) {
+    msg.textContent = 'This page only forwards an Oura sign-in started from forge. Start again from the gym log: More › Settings › Connect Oura.';
+    return;
+  }
+  location.replace(origin + '/api/oura/callback' + location.search);
+})();
+</script>
+</body>
+</html>
