@@ -1463,16 +1463,16 @@ function renderDashPage() {
   }
   const lastOf = (k) => [...done].reverse().find((r) => r[k] != null);
   const firstOf = (k) => done.find((r) => r[k] != null);
-  const lw = lastOf('weight_lb'), lf = lastOf('body_fat_pct'), lh = lastOf('standing_hr'), lv = lastOf('vascular_age');
+  const lw = lastOf('weight_lb'), lf = lastOf('body_fat_pct'), ll = lastOf('lean_mass_lb'), lv = lastOf('vascular_age');
   bo.append(el('div', {class: 'tiles'},
     tile(lw ? lw.weight_lb.toFixed(1) : '—', 'lb', 'Weight, last full week'),
     tile(lf ? lf.body_fat_pct.toFixed(1) : '—', '%', 'Body fat, last full week'),
-    tile(lh ? Math.round(lh.standing_hr) : '—', 'bpm', 'Standing heart rate, last full week'),
+    tile(ll ? ll.lean_mass_lb.toFixed(1) : '—', 'lb', 'Lean mass, last full week'),
     tile(lv ? lv.vascular_age.toFixed(1) : '—', 'years', 'Vascular age, last full week')));
   // Start of the range against its end, one row per reading.
   const BODY = [['weight_lb', 'Weight', 'lb', 1], ['body_fat_pct', 'Body fat', '%', 1], ['fat_mass_lb', 'Fat mass', 'lb', 1],
     ['lean_mass_lb', 'Lean mass', 'lb', 1], ['muscle_mass_lb', 'Muscle mass', 'lb', 1], ['water_lb', 'Water', 'lb', 1], ['bone_lb', 'Bone mass', 'lb', 1],
-    ['visceral_fat', 'Visceral fat index', '', 1], ['standing_hr', 'Standing heart rate', 'bpm', 0], ['vascular_age', 'Vascular age', 'yr', 1],
+    ['visceral_fat', 'Visceral fat index', '', 1], ['vascular_age', 'Vascular age', 'yr', 1],
     ['eda_score', 'Electrodermal activity', '', 0], ['bmr_kcal', 'Basal metabolic rate', 'kcal', 0], ['metabolic_age', 'Metabolic age', 'yr', 0],
     ['bp_sys', 'Blood pressure, systolic', 'mmHg', 0], ['bp_dia', 'Blood pressure, diastolic', 'mmHg', 0]];
   const ct = el('table', {class: 'gtable'});
@@ -1495,9 +1495,8 @@ function renderDashPage() {
   bo.append(weekChart(rows, (r) => r.muscle_mass_lb, {title: 'Muscle mass', unit: 'lb', h: 96, dp: 1}));
   bo.append(weekChart(rows, (r) => r.visceral_fat, {title: 'Visceral fat index', unit: '', h: 96, dp: 1}));
   bo.append(weekChart(rows, (r) => r.water_lb, {title: 'Body water', unit: 'lb', h: 96, dp: 1}));
-  bo.append(el('p', {class: 'meta', text: 'Composition comes from bioimpedance, which shifts with hydration, food and time of day; read the trend over weeks, not single readings.'}));
+  bo.append(el('p', {class: 'meta', text: 'Composition comes from bioimpedance, which shifts with hydration, skin moisture and time of day. Weighing at the same point in your routine keeps the trend comparable even if the absolute numbers are off; read it over weeks, not single readings.'}));
   sub('Heart and vessels');
-  bo.append(weekChart(rows, (r) => r.standing_hr, {title: 'Standing heart rate', unit: 'bpm', h: 96, dp: 0, note: 'Measured while you stand on the scale. Like ride efficiency, it tends to fall as aerobic fitness rises.'}));
   bo.append(weekChart(rows, (r) => r.vascular_age, {title: 'Vascular age', unit: 'years', h: 96, dp: 1, note: 'Withings’ estimate from pulse wave velocity (arterial stiffness), relative to its users of your age.'}));
   if (rows.some((r) => r.bp_sys != null)) bo.append(weekChart(rows, (r) => r.bp_sys, {title: 'Blood pressure (systolic)', unit: 'mmHg', h: 96, dp: 0, extra: (r) => (r.bp_dia != null ? ' / ' + Math.round(r.bp_dia) + ' diastolic' : '') + ' · ' + (r.bp_readings || 0) + ' readings'}));
   sub('Nerves and metabolism');
@@ -1505,8 +1504,7 @@ function renderDashPage() {
   bo.append(weekChart(rows, (r) => r.bmr_kcal, {title: 'Basal metabolic rate', unit: 'kcal/day', h: 96, dp: 0}));
   bo.append(weekChart(rows, (r) => r.metabolic_age, {title: 'Metabolic age', unit: 'years', h: 96, dp: 0}));
   bo.append(soon('Planned for body', [
-    ['Daily view', 'every weigh-in, not just weekly averages'],
-    ['Fitness cross-check', 'standing heart rate beside ride efficiency and zone 2 time']]));
+    ['Daily view', 'every weigh-in, not just weekly averages']]));
 }
 
 // ---- History: workouts and rides, week by week ----
