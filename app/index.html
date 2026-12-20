@@ -277,17 +277,17 @@ const snapW = (d, w) => { const L = d.kind === 'bar' ? BARW : d.kind === 'lm' ? 
 const EX = {
   squat: {name: 'Back squat', kind: 'bar', rep: [4, 8], note: 'Ramp: bar × 8, then about 70% × 5 · rack safeties set'},
   pullup: {name: 'Pull-ups, 3 s lowering', kind: 'band', rep: [4, 6], note: 'Band-assisted until 6 clean reps'},
-  bench: {name: 'Bench press', kind: 'bar', rep: [4, 8], note: 'Ramp: bar × 8, then about 70% × 5 · safeties set'},
+  bench: {name: 'Bench press', kind: 'bar', bench: 'flat', rep: [4, 8], note: 'Ramp: bar × 8, then about 70% × 5 · safeties set'},
   row: {name: 'Barbell bent-over row', kind: 'bar', rep: [6, 8], note: 'Chest-supported row is easier on the low back'},
-  hipthrust: {name: 'Barbell hip thrust', kind: 'bar', rep: [8, 12], note: 'Bench braced against the rack · pad on the bar · first time, one lighter ramp set'},
+  hipthrust: {name: 'Barbell hip thrust', kind: 'bar', bench: 'flat', rep: [8, 12], note: 'Bench braced against the rack · pad on the bar · first time, one lighter ramp set'},
   backext: {name: 'Back extension', kind: 'plate', rep: [10, 15], note: '0 = bodyweight · hold a plate once 15 is easy'},
   kneeraise: {name: 'Knee raises, vertical bench', kind: 'bw', rep: [10, 12], note: 'Lower slowly'},
   curl: {name: 'Dumbbell curl', kind: 'db', rep: [8, 12]},
-  skull: {name: 'Dumbbell skullcrusher', kind: 'db', rep: [8, 12]},
+  skull: {name: 'Dumbbell skullcrusher', kind: 'db', bench: 'flat', rep: [8, 12]},
   farmer: {name: "Farmer's carry", kind: 'dbtime', sec: 45, note: 'Weight per hand'},
   suitcase: {name: 'Suitcase carry, one hand', kind: 'dbtime', sec: 30, side: true},
-  speedsquat: {name: 'Speed squat to the bench', kind: 'bw', rep: [5, 5], note: 'Touch the bench, stand up as fast as you can · stop when a rep slows'},
-  plyopush: {name: 'Explosive incline push-up', kind: 'bw', rep: [5, 5], note: 'Hands on the bench · push so they leave it'},
+  speedsquat: {name: 'Speed squat to the bench', kind: 'bw', bench: 'flat', rep: [5, 5], note: 'Touch the bench, stand up as fast as you can · stop when a rep slows'},
+  plyopush: {name: 'Explosive incline push-up', kind: 'bw', bench: 'flat', rep: [5, 5], note: 'Hands on the bench · push so they leave it'},
   rdl: {name: 'Romanian deadlift', kind: 'bar', rep: [6, 10], note: 'Ramp: bar × 8, then about 70% × 5'},
   ohp: {name: 'One-arm dumbbell press', kind: 'db', rep: [6, 8], side: true, note: 'Landmine press if shoulders object'},
   stepup: {name: 'Step-ups onto the box', kind: 'db', rep: [8, 10], side: true, box: true, note: 'Weight per hand · slow 3 s step down'},
@@ -301,26 +301,26 @@ const EX = {
   // swap-ins
   goblet: {name: 'Goblet squat', kind: 'db', rep: [8, 12], note: 'One dumbbell held at the chest'},
   frontsquat: {name: 'Front squat', kind: 'bar', rep: [5, 8], note: 'Bar on the front of the shoulders'},
-  splitsquat: {name: 'Bulgarian split squat', kind: 'db', rep: [6, 10], side: true, note: 'Rear foot on the bench · weight per hand'},
+  splitsquat: {name: 'Bulgarian split squat', kind: 'db', bench: 'flat', rep: [6, 10], side: true, note: 'Rear foot on the bench · weight per hand'},
   bandpulldown: {name: 'Band lat pulldown', kind: 'band', rep: [10, 15], note: 'Band over the pull-up bar, kneel and pull to the chest'},
   negpullup: {name: 'Negative pull-ups', kind: 'bw', rep: [3, 5], note: 'Step up to the top, lower over 5 s'},
-  dbbench: {name: 'Dumbbell bench press', kind: 'db', rep: [6, 10], note: 'Weight per hand'},
-  inclinedb: {name: 'Incline dumbbell press', kind: 'db', rep: [6, 10], note: 'Weight per hand'},
+  dbbench: {name: 'Dumbbell bench press', kind: 'db', bench: 'flat', rep: [6, 10], note: 'Weight per hand'},
+  inclinedb: {name: 'Incline dumbbell press', kind: 'db', bench: 'incline', rep: [6, 10], note: 'Weight per hand'},
   pushup: {name: 'Push-ups', kind: 'bw', rep: [8, 15]},
-  dbrow: {name: 'One-arm dumbbell row', kind: 'db', rep: [6, 10], side: true, note: 'Hand and knee on the bench'},
+  dbrow: {name: 'One-arm dumbbell row', kind: 'db', bench: 'flat', rep: [6, 10], side: true, note: 'Hand and knee on the bench'},
   landminerow: {name: 'Landmine row', kind: 'lm', rep: [6, 10], note: 'Plates on the landmine end only · count the plates, not the bar'},
   invertedrow: {name: 'Inverted row', kind: 'bw', rep: [8, 12], note: 'Bar in the rack at hip height, body straight'},
-  dbhipthrust: {name: 'Dumbbell hip thrust', kind: 'db', rep: [10, 15], note: 'Dumbbell on the hips'},
-  slhipthrust: {name: 'Single-leg hip thrust', kind: 'bw', rep: [8, 12], side: true, note: 'Shoulders on the bench'},
+  dbhipthrust: {name: 'Dumbbell hip thrust', kind: 'db', bench: 'flat', rep: [10, 15], note: 'Dumbbell on the hips'},
+  slhipthrust: {name: 'Single-leg hip thrust', kind: 'bw', bench: 'flat', rep: [8, 12], side: true, note: 'Shoulders on the bench'},
   ballback: {name: 'Swiss-ball back extension', kind: 'bw', rep: [12, 15], note: 'Hips on the ball, feet against a wall'},
   birddog: {name: 'Bird dog', kind: 'bw', rep: [8, 10], side: true, note: 'Slow, 2 s hold at the top'},
   hangknee: {name: 'Hanging knee raise', kind: 'bw', rep: [8, 12], note: 'From the pull-up bar'},
   deadbug: {name: 'Dead bug', kind: 'bw', rep: [8, 10], side: true, note: 'Low back pressed to the floor'},
-  inclinecurl: {name: 'Incline dumbbell curl', kind: 'db', rep: [8, 12]},
+  inclinecurl: {name: 'Incline dumbbell curl', kind: 'db', bench: 'incline', rep: [8, 12]},
   bandcurl: {name: 'Band curl', kind: 'band', rep: [12, 20]},
   ohext: {name: 'Overhead dumbbell triceps extension', kind: 'db', rep: [8, 12], note: 'One dumbbell, both hands'},
   kickback: {name: 'Dumbbell kickback', kind: 'db', rep: [10, 12]},
-  benchdip: {name: 'Bench dips', kind: 'bw', rep: [8, 15], note: 'Hands on the bench edge'},
+  benchdip: {name: 'Bench dips', kind: 'bw', bench: 'flat', rep: [8, 15], note: 'Hands on the bench edge'},
   cgpushup: {name: 'Close-grip push-ups', kind: 'bw', rep: [8, 15], note: 'Hands under the shoulders, elbows in'},
   farmerhold: {name: 'Farmer hold (standing)', kind: 'dbtime', sec: 45, note: 'Weight per hand'},
   squatjump: {name: 'Small squat jump', kind: 'bw', rep: [5, 5], note: 'Quarter-depth, land softly'},
@@ -334,14 +334,14 @@ const EX = {
   arnold: {name: 'Arnold press', kind: 'db', rep: [8, 10]},
   revlunge: {name: 'Reverse lunge', kind: 'db', rep: [8, 10], side: true, note: 'Weight per hand'},
   slcalf: {name: 'Single-leg calf raise', kind: 'db', rep: [10, 15], side: true, note: 'On a plate edge, holding a dumbbell'},
-  seatedcalf: {name: 'Seated dumbbell calf raise', kind: 'db', rep: [12, 20], note: 'Dumbbell on the knees'},
+  seatedcalf: {name: 'Seated dumbbell calf raise', kind: 'db', bench: 'flat', rep: [12, 20], note: 'Dumbbell on the knees'},
   pallof: {name: 'Band Pallof press', kind: 'band', rep: [8, 10], side: true, note: 'Band at chest height, press out and hold 2 s'},
   suitcasehold: {name: 'Suitcase hold', kind: 'dbtime', sec: 30, side: true, note: 'One dumbbell, stand tall'},
   facepull: {name: 'Band face pull', kind: 'band', rep: [12, 20]},
   pullapart: {name: 'Band pull-apart', kind: 'band', rep: [15, 20]},
-  ytraise: {name: 'Incline Y-raise', kind: 'db', rep: [10, 12], note: 'Chest on the incline bench'},
+  ytraise: {name: 'Incline Y-raise', kind: 'db', bench: 'incline', rep: [10, 12], note: 'Chest on the incline bench'},
   flexhang: {name: 'Flexed-arm hang', kind: 'time', sec: 20, note: 'Chin over the bar, hold'},
-  chestrow: {name: 'Chest-supported dumbbell row', kind: 'db', rep: [8, 10], note: 'Chest on the incline bench, both arms · no load on the low back'},
+  chestrow: {name: 'Chest-supported dumbbell row', kind: 'db', bench: 'incline', rep: [8, 10], note: 'Chest on the incline bench, both arms · no load on the low back'},
   curlup: {name: 'McGill curl-up', kind: 'bw', rep: [5, 6], note: 'Each rep is an 8–10 s hold'}
 };
 const ALT = {
@@ -374,9 +374,9 @@ const ALT = {
   hang: [['flexhang', 'Grip and lats'], ['farmerhold', 'Grip, standing']]
 };
 const SESS = {
-  A: [{l: 'Pair 1', r: 120, x: [['squat', 2], ['pullup', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['chestrow', 2]]}, {l: 'Pair 3', r: 60, x: [['hipthrust', 2], ['backext', 2]]}, {l: 'Arms', r: 30, x: [['curl', 2], ['skull', 2]]}, {l: 'Finish', r: 45, x: [['farmer', 2]]}],
+  A: [{l: 'Pair 1', r: 120, x: [['squat', 2], ['chestrow', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['pullup', 2]]}, {l: 'Pair 3', r: 60, x: [['hipthrust', 2], ['backext', 2]]}, {l: 'Arms', r: 30, x: [['curl', 2], ['skull', 2]]}, {l: 'Finish', r: 45, x: [['farmer', 2]]}],
   B: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['rdl', 2], ['cgpushup', 2]]}, {l: 'Pair 2', r: 90, x: [['stepup', 2], ['chinup', 2]]}, {l: 'Pair 3', r: 90, x: [['landminepress', 2], ['calf', 2]]}, {l: 'Arms', r: 30, x: [['hammer', 2], ['reardelt', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}],
-  Full: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['squat', 2], ['pullup', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['chestrow', 2]]}, {l: 'Pair 3', r: 120, x: [['rdl', 3], ['skull', 2]]}, {l: 'Pair 4', r: 90, x: [['hipthrust', 3], ['curl', 2]]}, {l: 'Pair 5', r: 90, x: [['landminepress', 3], ['stepup', 3]]}, {l: 'Back', r: 60, x: [['backext', 2]]}, {l: 'Carries', r: 45, x: [['farmer', 2], ['suitcase', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}]
+  Full: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['squat', 2], ['chestrow', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['pullup', 2]]}, {l: 'Pair 3', r: 120, x: [['rdl', 3], ['skull', 2]]}, {l: 'Pair 4', r: 90, x: [['hipthrust', 3], ['curl', 2]]}, {l: 'Pair 5', r: 90, x: [['landminepress', 3], ['stepup', 3]]}, {l: 'Back', r: 60, x: [['backext', 2]]}, {l: 'Carries', r: 45, x: [['farmer', 2], ['suitcase', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}]
 };
 const CUE = {
   squat: 'Brace, sit down between your hips, knees track over toes, drive up through mid-foot.', pullup: 'Start from a dead hang, pull your chest to the bar, lower for 3 s.', bench: 'Shoulder blades pinched, bar to the lower chest, press up and slightly back.', row: 'Hinge to about 45°, flat back, pull the bar to your belly button.', hipthrust: 'Chin tucked, drive through your heels, ribs down; hips level with shoulders at the top.', backext: 'Hinge at the hips with a flat back; stop when your body is straight, no higher.', kneeraise: 'Back against the pad, curl your knees toward your chest without swinging, lower slowly.', curl: 'Elbows pinned at your sides, no swinging, lower slowly.', skull: 'Lying on the bench, elbows pointed up, lower the dumbbells beside your head.', farmer: 'Stand tall, shoulders down, short quick steps.', suitcase: 'One dumbbell, stay perfectly upright; don\u2019t lean toward it.', speedsquat: 'Sit back to touch the bench, then stand up as fast as you can.', plyopush: 'Body straight, lower to the bench, push hard enough that your hands leave it.', rdl: 'Soft knees, push the hips back, bar close to your legs; stop at mid-shin with a flat back.', ohp: 'Squeeze your glutes, press straight up beside your head, don\u2019t lean back.', stepup: 'Whole foot on the box, drive through that heel, lower over 3 s.', chinup: 'Palms toward you, chin over the bar, lower for 3 s.', dip: 'Lean slightly forward, lower until your shoulders are just below your elbows, press up.', calf: 'Full stretch at the bottom, pause at the top.', sideplank: 'Elbow under the shoulder, hips up, straight line from head to feet.', hammer: 'Palms facing each other, elbows still.', reardelt: 'Hinge forward, slight bend in the elbows, raise out to the sides leading with the elbows.', hang: 'Full grip, shoulders slightly engaged, breathe.',
@@ -414,6 +414,17 @@ const stepW = (d, w, dir) => {
 const fmtW = (w) => (Number.isInteger(w) ? String(w) : w.toFixed(1));
 // There's one barbell: barbell lifts and landmine lifts both need it, with different plates.
 const usesBar = (d) => !!d && (d.kind === 'bar' || d.kind === 'lm');
+// One adjustable bench too: two lifts that need it at different angles can't alternate either.
+const clashWhy = (a, b) => (!a || !b ? '' : usesBar(a) && usesBar(b) ? 'barbell' : a.bench && b.bench && a.bench !== b.bench ? 'bench' : '');
+function blockClash(keys) {
+  for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) { const w = clashWhy(EX[keys[i]], EX[keys[j]]); if (w) return w; }
+  return '';
+}
+const CLASH_BLOCK = {barbell: 'Both need the barbell, so these run one after the other: all sets of the first, re-plate, then the second.',
+  bench: 'These need the bench at different angles, so they run one after the other: all sets of the first, reset the bench, then the second.'};
+const CLASH_SWAP = {barbell: ' · needs the barbell too, so this block would run as straight sets', bench: ' · needs the bench at a different angle, so this block would run as straight sets'};
+const CLASH_TPL = {barbell: 'Two barbell lifts in one block: they’ll run as straight sets, re-plating once in between. Pair a barbell lift with dumbbells or bodyweight to keep it a superset.',
+  bench: 'This block needs the bench flat and inclined: it’ll run as straight sets, resetting the bench once in between. Pair lifts that use the same angle, or no bench, to keep it a superset.'};
 const BOXES = [16, 18, 20];   // step-up box heights, inches
 const BOX_DEFAULT = 18;
 
@@ -586,8 +597,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---- next-up logic ----
-// Two barbell lifts in one block can't alternate (you'd re-plate every round), so they run as straight sets.
-const straight = (b) => b.x.length > 1 && b.x.filter(([o]) => usesBar(EX[eff(o)])).length > 1;
+// Lifts that fight over the barbell or the bench can't alternate (you'd re-plate or re-set every round), so they run as straight sets.
+const straight = (b) => b.x.length > 1 && !!blockClash(b.x.map(([o]) => eff(o)));
 function order() {
   const out = [];
   for (const b of plan()) {
@@ -641,7 +652,7 @@ function render() {
     const st = straight(b);
     const paired = b.x.length > 1 && !st;
     blk.append(el('div', {class: 'blabel'}, el('span', {text: b.l + (paired ? ' · superset' : st ? ' · straight sets' : '')}), el('span', {text: b.r ? 'Rest ' + restTxt(b.r) + (paired ? ' after each round' : ' between sets') : ''})));
-    if (st) blk.append(el('div', {class: 'meta', text: 'Both need the barbell, so these run one after the other: all sets of the first, re-plate, then the second.'}));
+    if (st) blk.append(el('div', {class: 'meta', text: CLASH_BLOCK[blockClash(b.x.map(([o]) => eff(o)))]}));
     for (const [o, n] of b.x) blk.append(renderCard(o, n, b, nx, paired));
     if (paired) blk.append(renderRounds(b, nx));
     main.append(blk);
@@ -671,8 +682,9 @@ function renderCard(orig, base, block, nx, headOnly) {
   if (swapOpen[orig] && !anyLogged) {
     const list = el('div', {class: 'swaps'});
     if (ex !== orig) list.append(el('button', {type: 'button', onclick: () => doSwap(orig, null)}, el('b', {text: 'Back to ' + EX[orig].name}), el('span', {text: 'The planned exercise'})));
-    const partnerBar = block.x.some(([o]) => o !== orig && usesBar(EX[eff(o)]));
-    for (const [k, why] of (ALT[orig] || [])) if (k !== ex) list.append(el('button', {type: 'button', onclick: () => doSwap(orig, k)}, el('b', {text: EX[k].name}), el('span', {text: why + (partnerBar && usesBar(EX[k]) ? ' · needs the barbell too, so this block would run as straight sets' : '')})));
+    const partners = block.x.filter(([o]) => o !== orig).map(([o]) => EX[eff(o)]);
+    const clashNote = (k) => { const w = partners.map((p) => clashWhy(EX[k], p)).find(Boolean); return w ? CLASH_SWAP[w] : ''; };
+    for (const [k, why] of (ALT[orig] || [])) if (k !== ex) list.append(el('button', {type: 'button', onclick: () => doSwap(orig, k)}, el('b', {text: EX[k].name}), el('span', {text: why + clashNote(k)})));
     card.append(list);
   }
   card.append(el('div', {class: 'meta'}, el('b', {text: target}), d.note ? ' · ' + d.note : ''));
@@ -976,10 +988,12 @@ function renderPicker(current) {
     const seen = new Set(first.map(([k]) => k));
     const rest = Object.keys(EX).filter((k) => ok(k) && !seen.has(k)).sort((a, b) => EX[a].name.localeCompare(EX[b].name)).map((k) => [k, EX[k].note || '']);
     const T = SESS[tplOpen], blk = T[pickFor.bi];
-    const partnerBar = blk && blk.x.some(([k], i) => (pickFor.add || i !== pickFor.xi) && usesBar(EX[k]));
+    const partners = blk ? blk.x.filter((_, i) => pickFor.add || i !== pickFor.xi).map(([k]) => EX[k]) : [];
+    const PICK = {barbell: ' · needs the barbell, like its partner here', bench: ' · needs the bench at a different angle from its partner here'};
     for (const [k, why] of [...first, ...rest]) {
       if (q && !EX[k].name.toLowerCase().includes(q)) continue;
-      list.append(el('button', {type: 'button', onclick: () => choose(k)}, el('b', {text: EX[k].name}), el('span', {text: why + (partnerBar && usesBar(EX[k]) ? ' · needs the barbell, like its partner here' : '')})));
+      const w = partners.map((p) => clashWhy(EX[k], p)).find(Boolean);
+      list.append(el('button', {type: 'button', onclick: () => choose(k)}, el('b', {text: EX[k].name}), el('span', {text: why + (w ? PICK[w] : '')})));
     }
   };
   filt.addEventListener('input', fill);
@@ -1013,7 +1027,8 @@ function renderTemplates() {
         el('button', {type: 'button', 'aria-label': 'Remove ' + (EX[k] ? EX[k].name : k), text: '✕', onclick: () => { b.x.splice(xi, 1); pickFor = null; saveTemplates(); }})));
       if (pickFor && pickFor.bi === bi && pickFor.xi === xi && !pickFor.add) blk.append(renderPicker(k));
     });
-    if (b.x.filter(([k]) => usesBar(EX[k])).length > 1) blk.append(el('div', {class: 'meta flag', text: 'Two barbell lifts in one block: they’ll run as straight sets, re-plating once in between. Pair a barbell lift with dumbbells or bodyweight to keep it a superset.'}));
+    const cw = blockClash(b.x.map(([k]) => k));
+    if (cw) blk.append(el('div', {class: 'meta flag', text: CLASH_TPL[cw]}));
     blk.append(el('button', {type: 'button', class: 'addset', text: '+ Add an exercise to ' + b.l, onclick: () => { pickFor = {bi, add: true}; render(); }}));
     if (pickFor && pickFor.bi === bi && pickFor.add) blk.append(renderPicker(null));
     box.append(blk);
@@ -1486,7 +1501,7 @@ function renderRulesPage() {
     p('Barbell lifts have a Ramp sets done box: the bar × 8, then about 70% of today’s weight × 5. Ticking it records that you ramped; ramps are not working sets, so they never count toward a step.'),
     p('Testing mode (Settings) saves sessions to forge so you can check the connection, but keeps them apart: the rules, Progress, History, the weekly numbers and the CSV copy on GitHub all ignore them.'),
     p('Step-ups record the box height (16, 18 or 20 inches; 18 unless you pick another). The weight rules don’t use it yet, so when you change the box, judge the weight yourself.'),
-    p('One barbell: a block that holds two barbell or landmine lifts runs as straight sets (all of the first, re-plate once, then the second) instead of alternating, which would mean re-plating every round.'));
+    p('One barbell, one bench: a block that holds two barbell or landmine lifts, or two lifts that need the bench at different angles (flat versus incline), runs as straight sets (all of the first, re-plate or reset the bench once, then the second) instead of alternating, which would mean doing that every round.'));
   main.append(el('p', {class: 'meta'}, 'The same rules with the reasoning: ', el('a', {href: 'https://github.com/wbrower137/training-log/blob/main/docs/progression.md', target: '_blank', rel: 'noopener', text: 'docs/progression.md'}), '.'));
 }
 

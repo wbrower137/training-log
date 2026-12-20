@@ -44,8 +44,8 @@ try {
   assert.match(d.querySelector('#c-squat .ramp').textContent, /Ramp sets done.*Bar \(28.5\) × 8, then 58.5 × 5/);
   d.querySelector('#c-squat .ramp input').click();
 
-  // Supersets are laid out by round: squat 1, pull-up 1, rest, squat 2, pull-up 2.
-  assert.ok(d.querySelector('.rounds #s-squat-1') && d.querySelector('.rounds #s-pullup-1'), 'pair 1 sets live in the rounds card');
+  // Supersets are laid out by round: squat 1, chest-supported row 1, rest, squat 2, row 2.
+  assert.ok(d.querySelector('.rounds #s-squat-1') && d.querySelector('.rounds #s-chestrow-1'), 'pair 1 sets live in the rounds card');
   const timerText = () => d.getElementById('timer').firstChild.nodeValue;
   const timerLabel = () => d.getElementById('timerLabel').textContent;
 
@@ -60,8 +60,8 @@ try {
   click('#s-squat-1 .ok', 'Done');
   assert.equal(timerText(), 'Go');
   assert.match(timerLabel(), /^Now: .+ · set 1, no rest$/);
-  click('#s-pullup-1 .rir button', '2');
-  click('#s-pullup-1 .ok', 'Done');
+  click('#s-chestrow-1 .rir button', '2');
+  click('#s-chestrow-1 .ok', 'Done');
   assert.match(timerText(), /^[12]:\d\d$/);
   assert.match(timerLabel(), /^Rest, then Back squat · set 2$/);
   await sleep(1500);
@@ -114,7 +114,9 @@ try {
   const lmIn = d.querySelector('#s-landminepress-1 input[aria-label*="sleeve"]');
   assert.ok(lmIn, 'landmine weight is per sleeve');
   d.querySelector('.tabs [data-s=Full]').click();
-  assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'Full pairs one barbell lift per superset');
+  assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'Full pairs one barbell lift and one bench angle per superset');
+  d.querySelector('.tabs [data-s=A]').click();
+  assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'A pairs one barbell lift and one bench angle per superset');
   d.querySelector('.tabs [data-s=B]').click();
 
   // Max-effort hold: count-in, then a stopwatch whose Stop fills in the seconds.

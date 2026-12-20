@@ -53,9 +53,9 @@ Back squat and bench press 4–8; RDL 6–10, since hinges stay lighter for the 
 
 Barbell lifts have a **Ramp sets done** box under the note: the bar × 8, then the heaviest load at or under 70% of today's weight × 5. Ticking it saves that you ramped (in the session on forge); ramps never count toward a step.
 
-## Supersets and the one barbell
+## Supersets, the one barbell and the one bench
 
-There is one barbell, and barbell lifts and landmine lifts both need it with different plates. A superset alternates its exercises round by round, so two of them in one block would mean re-plating every round. The default templates therefore pair each barbell or landmine lift with dumbbell or bodyweight work. If a block you build holds two of them, the log runs it as straight sets instead (every set of the first, re-plate once, then the second), and the template editor and the Swap list both say so.
+There is one barbell, and barbell lifts and landmine lifts both need it with different plates. There is one adjustable bench, used flat (bench press, hip thrusts, skull crushers, split squats) or inclined (chest-supported row, incline press, incline curls, Y-raises). A superset alternates its exercises round by round, so two barbell lifts, or a flat-bench lift with an incline-bench lift, would mean re-plating or resetting the bench every round. The default templates avoid both: each barbell or landmine lift is paired with dumbbell or bodyweight work, and the chest-supported row goes with the squat (bench inclined outside the rack) rather than the bench press. If a block you build breaks either rule, the log runs it as straight sets instead (every set of the first, re-plate or reset once, then the second), and the template editor and the Swap list both say so.
 
 ## Step-up box
 
