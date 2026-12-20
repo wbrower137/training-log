@@ -142,6 +142,13 @@ try {
   for (const h of ['Overview', 'Strength', 'Cycling', 'Heart rate recordings', 'Body']) assert.ok([...d.querySelectorAll('.dsec h2')].some((x) => x.textContent === h), 'dashboard section ' + h);
   assert.match(d.querySelector('main').textContent, /Weeks meeting the minimum/);
   assert.match(d.querySelector('main').textContent, /Planned for cycling/);
+  const cyc = [...d.querySelectorAll('.dsec')].find((x) => x.querySelector('h2').textContent === 'Cycling');
+  assert.ok(cyc.classList.contains('collapsed'), 'sections start collapsed except Overview');
+  cyc.querySelector('.dhead').click();
+  assert.ok(!cyc.classList.contains('collapsed'));
+  assert.equal(cyc.querySelector('.tog').textContent, 'Collapse ▴');
+  click('.dall button', 'Collapse all');
+  assert.equal(d.querySelectorAll('.dsec.collapsed').length, d.querySelectorAll('.dsec').length);
   d.getElementById('histBtn').click();
   click('.mitem b', 'Weight rules');
   assert.match(d.querySelector('main').textContent, /Earned it\. Every set at the top of the range/);

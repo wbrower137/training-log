@@ -226,6 +226,12 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .pchart svg{display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .readout{font-size:14px;color:var(--muted);min-height:1.45em}
 .dsec{display:grid;gap:10px;margin-top:8px}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:60px;padding:0 16px;border-radius:14px;background:var(--card);border:1px solid var(--line);text-align:left}
+.dhead h2,.dhead .ptitle{margin:0;padding:0;line-height:1}
+.dhead .tog{flex:none;font:700 17px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--red)}
+.dsec.collapsed > :not(.dhead):not(.tiles){display:none}
+.dall{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dall button{min-height:48px;font:700 17px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:2px}
 .tile b{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
@@ -1559,7 +1565,25 @@ function renderDashPage() {
   const rows = R.data.filter((r) => r.week >= first && r.week <= thisWeek);
   const done = rows.filter((r) => r.week !== thisWeek);   // full weeks; averages and counts use these
   main.append(el('p', {class: 'meta', text: 'Weeks run Monday to Sunday. Tiles average the ' + done.length + ' full weeks in range; the current week shows faded in the charts and isn’t counted until it ends. Tap or drag a chart to read a week. Definitions: docs/metrics.md.'}));
-  const sec = (title) => { const d = el('section', {class: 'dsec'}, el('h2', {class: 'ptitle sub', text: title})); main.append(d); return d; };
+  // Each section opens and closes with one big header button. Closed shows just its tiles; open adds the charts.
+  // The choice is remembered on the phone. Overview starts open, the rest closed.
+  const openSecs = lsGet('gymlog-dash-open') || {Overview: true};
+  const setOpen = (d, title, on) => {
+    d.classList.toggle('collapsed', !on);
+    const b = d.querySelector('.dhead');
+    b.setAttribute('aria-expanded', String(on));
+    b.querySelector('.tog').textContent = on ? 'Collapse ▴' : 'Expand ▾';
+  };
+  const sec = (title) => {
+    const d = el('section', {class: 'dsec'});
+    d.append(el('button', {type: 'button', class: 'dhead', onclick: () => { const on = d.classList.contains('collapsed'); openSecs[title] = on; lsSet('gymlog-dash-open', openSecs); setOpen(d, title, on); }},
+      el('h2', {class: 'ptitle sub', text: title}), el('span', {class: 'tog'})));
+    main.append(d);
+    setOpen(d, title, !!openSecs[title]);
+    return d;
+  };
+  const all = (on) => { document.querySelectorAll('.dsec').forEach((d) => { const t = d.querySelector('.dhead h2').textContent; openSecs[t] = on; setOpen(d, t, on); }); lsSet('gymlog-dash-open', openSecs); };
+  main.append(el('div', {class: 'dall'}, el('button', {type: 'button', text: 'Expand all', onclick: () => all(true)}), el('button', {type: 'button', text: 'Collapse all', onclick: () => all(false)})));
   const per = (k) => r1(avg(done.map((r) => r[k] || 0)));
   const painSets = (r) => (r.pain_low_back || 0) + (r.pain_shoulder_left || 0) + (r.pain_shoulder_right || 0) + (r.pain_other || 0);
 
