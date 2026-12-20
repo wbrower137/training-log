@@ -132,6 +132,22 @@ class SettingsApiTests(unittest.TestCase):
         bad = dict(real, ramps={"squat": "yes"})
         self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-13-A", bad)[0], 400)
 
+    def test_step_up_box_height_is_kept_and_exported(self):
+        doc = {"date": "2026-12-19", "session": "B", "updatedAt": "2026-12-19T20:00:00Z", "box": {"stepup": 18},
+               "sets": [{"ex": "stepup", "n": 1, "w": 25, "reps": 9, "rir": 2}]}
+        self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-19-B", doc)[1]["status"], "saved")
+        s = self.req("GET", "/api/strength/sessions?source=log&limit=5")[1][0]
+        self.assertEqual(s["app_state"]["box"], {"stepup": 18})
+        conn = db.connect(self.tmp / "t.sqlite3")
+        repo = self.tmp / "repo"
+        export.write_files(conn, repo)
+        conn.close()
+        lines = (repo / "strength" / "sessions.csv").read_text().splitlines()
+        self.assertTrue(lines[0].endswith(",source,extras"))
+        self.assertIn('"{""box"":{""stepup"":18}}"', lines[1])
+        for box in ({"stepup": "18"}, {"stepup": 60}, {"no such key!": 18}, [18]):
+            self.assertEqual(self.req("PUT", "/api/strength/sessions/2026-12-20-B", dict(doc, box=box))[0], 400, box)
+
     def test_closed_out_session_keeps_its_close_time(self):
         doc = {"date": "2026-12-12", "session": "A", "updatedAt": "2026-12-12T20:50:00Z",
                "finishedAt": "2026-12-12T20:47:57Z", "closedAt": "2026-12-12T20:50:00Z",

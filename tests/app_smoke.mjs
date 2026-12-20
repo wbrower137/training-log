@@ -105,6 +105,17 @@ try {
   // Band chips on band-assisted pulls.
   d.querySelector('.tabs [data-s=B]').click();
   assert.ok(d.querySelector('#s-chinup-1 .chips button'), 'band chips on chin-ups');
+  assert.ok(!d.querySelector('#s-hang-1 .rir'), 'no reps-left row on a timed set');
+  assert.ok(d.querySelector('#s-curl-1 .rir') || d.querySelector('#s-hammer-1 .rir'), 'reps-left row on a rep set');
+  assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'B pairs one barbell lift per superset');
+  assert.equal(d.querySelector('#c-stepup .chips [aria-pressed=true]').textContent, '18″');
+  click('#c-stepup .chips button', '16″');
+  assert.equal(d.querySelector('#c-stepup .chips [aria-pressed=true]').textContent, '16″');
+  const lmIn = d.querySelector('#s-landminepress-1 input[aria-label*="sleeve"]');
+  assert.ok(lmIn, 'landmine weight is per sleeve');
+  d.querySelector('.tabs [data-s=Full]').click();
+  assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'Full pairs one barbell lift per superset');
+  d.querySelector('.tabs [data-s=B]').click();
 
   // Max-effort hold: count-in, then a stopwatch whose Stop fills in the seconds.
   click('#s-hang-1 .tstart', '▶ Start stopwatch');

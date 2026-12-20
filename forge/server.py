@@ -120,6 +120,12 @@ def save_session(conn, sid, doc):
         raise BadRequest("ramps must map exercise keys to true")
     if ramps:
         app_state["ramps"] = ramps
+    box = doc.get("box") or {}
+    if not isinstance(box, dict) or len(box) > 20 or not all(
+            isinstance(k, str) and ID_RE.match(k) and isinstance(v, int) and 6 <= v <= 36 for k, v in box.items()):
+        raise BadRequest("box must map exercise keys to a height in inches")
+    if box:
+        app_state["box"] = box
     closed = doc.get("closedAt")
     if closed is not None:
         if not isinstance(closed, str) or len(closed) > 40:

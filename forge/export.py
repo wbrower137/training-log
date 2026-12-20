@@ -18,6 +18,8 @@ from pathlib import Path
 from . import config, db, hr, metrics
 
 SESSION_COLS = ["id", "date", "template", "started_at", "finished_at", "updated_at", "warmup", "swaps", "note", "source"]
+# extras: what the phone recorded beyond the sets, as JSON: ramp sets done, step-up box height (inches).
+SESSION_EXTRAS = ("ramps", "box")
 SET_COLS = ["date", "session_id", "template", "exercise", "planned_exercise", "set_no", "weight_lb", "reps", "seconds",
             "rir", "pain_site", "pain_score", "assist", "is_warmup", "logged_at", "source"]
 WORKOUT_COLS = ["id", "local_date", "start_time", "end_time", "discipline", "title", "instructor", "duration_s", "ftp",
@@ -57,8 +59,17 @@ def write_files(conn, repo: Path) -> int:
     """Returns how many files changed."""
     changed = 0
     # Test sessions (testing mode on the phone) stay on forge only.
-    sessions = conn.execute(f"SELECT {', '.join(SESSION_COLS)} FROM strength_sessions WHERE source != 'test' ORDER BY date, id").fetchall()
-    changed += _write_if_changed(repo / "strength" / "sessions.csv", _csv(SESSION_COLS, sessions))
+    sessions = []
+    for r in conn.execute(f"SELECT {', '.join(SESSION_COLS)}, app_state FROM strength_sessions WHERE source != 'test' ORDER BY date, id"):
+        row = {c: r[c] for c in SESSION_COLS}
+        try:
+            st = json.loads(r["app_state"] or "{}")
+        except ValueError:
+            st = {}
+        extras = {k: st[k] for k in SESSION_EXTRAS if st.get(k)}
+        row["extras"] = json.dumps(extras, sort_keys=True, separators=(",", ":")) if extras else ""
+        sessions.append(row)
+    changed += _write_if_changed(repo / "strength" / "sessions.csv", _csv(SESSION_COLS + ["extras"], sessions))
     sets = conn.execute(
         "SELECT s.date, x.session_id, s.template, x.exercise, x.planned_exercise, x.set_no, x.weight_lb, x.reps, "
         "x.seconds, x.rir, x.pain_site, x.pain_score, x.assist, x.is_warmup, x.logged_at, s.source "

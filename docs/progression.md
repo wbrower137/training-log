@@ -20,7 +20,7 @@ The scheme is double progression: keep the weight and add reps until every set r
 
 - **Working sets**: logged sets. Ramp sets are not logged as sets; the Ramp sets done box records that they happened.
 - **Top weight**: the heaviest working set of a lift in a session.
-- **Step**: the next load your equipment can make. With a 28.5 lb bar and one pair each of 10, 15 and 25 lb plates the bar goes 28.5, 48.5, 58.5, 78.5, 98.5, 108.5, 128.5; a pair of 5s fills in every 10 lb.
+- **Step**: the next load your equipment can make. With a 28.5 lb bar and one pair each of 10, 15 and 25 lb plates the bar goes 28.5, 48.5, 58.5, 78.5, 98.5, 108.5, 128.5; a pair of 5s fills in every 10 lb. A landmine lift loads one sleeve and the bar isn't counted, so its steps come from the plates you could stack on that one sleeve (every plate you own, both of each pair): with pairs of 2.5s that is every 2.5 lb.
 - **Spine-loaded lifts**: back squat, front squat, barbell, dumbbell and single-leg RDL, good morning, bent-over and landmine rows.
 - **Effort target**: reps left in the tank. Spine-loaded lifts: 2, always. Other lifts: 2 through 20 Dec 2026, then 1–2.
 
@@ -43,7 +43,7 @@ Every suggestion is rounded down to a load your gear makes; the note says so whe
 
 ## Reps left
 
-Every set needs reps left entered before Done logs it; there is no default. A set without reps left never counts toward rule 6. Leaving more in the tank than the target is fine; going past it is not. Timed sets may leave it blank.
+Every rep set needs reps left entered before Done logs it; there is no default. A set without reps left never counts toward rule 6. Leaving more in the tank than the target is fine; going past it is not. Timed sets (holds, carries, hangs) don't ask for it.
 
 ## Rep ranges
 
@@ -52,6 +52,14 @@ Back squat and bench press 4–8; RDL 6–10, since hinges stay lighter for the 
 ## Ramp sets
 
 Barbell lifts have a **Ramp sets done** box under the note: the bar × 8, then the heaviest load at or under 70% of today's weight × 5. Ticking it saves that you ramped (in the session on forge); ramps never count toward a step.
+
+## Supersets and the one barbell
+
+There is one barbell, and barbell lifts and landmine lifts both need it with different plates. A superset alternates its exercises round by round, so two of them in one block would mean re-plating every round. The default templates therefore pair each barbell or landmine lift with dumbbell or bodyweight work. If a block you build holds two of them, the log runs it as straight sets instead (every set of the first, re-plate once, then the second), and the template editor and the Swap list both say so.
+
+## Step-up box
+
+Step-ups record the box height, 16, 18 or 20 inches. Today's choice carries to the next session; 18 is the default. The weight rules ignore it for now, so a change of box is a judgement call on the weight.
 
 ## Test sessions
 
