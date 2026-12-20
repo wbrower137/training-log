@@ -10,6 +10,9 @@ services:
     # Run as your own user so files in ./data stay yours. Set TL_UID/TL_GID in .env
     # if `id -u` / `id -g` on forge are not 1000.
     user: "${TL_UID:-1000}:${TL_GID:-1000}"
+    # No Linux capabilities and no privilege escalation: the app needs neither.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # Loopback only: Tailscale serve is the one way in.
     ports:
       - "127.0.0.1:8095:8095"

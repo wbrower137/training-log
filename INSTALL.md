@@ -194,3 +194,10 @@ Forge pulls sleep, readiness, activity, workouts, SpO2 and stress every hour, ke
 3. Add `TL_OURA_CLIENT_ID=...` and `TL_OURA_SECRET=...` to `.env` (and `TL_OURA_REDIRECT` if your GitHub user isn't `wbrower137`), then `docker compose up -d --build`.
 4. More → Settings → Oura ring → Connect Oura. The first pull reaches back to `TL_OURA_START` (default 2020-01-01) and can take a few minutes. `data/oura_auth.json` (mode 600) holds the sign-in; keep it out of Borg (step 6). Optional: `TL_HC_OURA`, `TL_OURA_MINUTES`.
 
+## Security notes
+
+- The server answers only to its `*.ts.net` name and loopback (`TL_ALLOWED_HOSTS` adds more, comma-separated, e.g. a monitor that calls it by another name; such a monitor otherwise gets HTTP 421).
+- Writes (POST, PUT, DELETE) carrying a browser `Origin` from another site are refused, so a web page you happen to visit can't act on forge through your browser.
+- Responses carry `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; the container runs as your user with no Linux capabilities.
+- Every credential (Peloton token, Withings and Oura sign-ins, the deploy key) lives in `data/`, which git ignores; `.env` holds the app IDs and secrets and is ignored too. Rebuild with `docker compose build --pull` now and then to pick up base-image security updates.
+

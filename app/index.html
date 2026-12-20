@@ -392,7 +392,7 @@ const ALT = {
   row: [['chestrow', 'Chest on the bench, no load on the low back'], ['dbrow', 'One arm, other hand on the bench'], ['invertedrow', 'Bodyweight']],
   chestrow: [['dbrow', 'One arm, other hand on the bench'], ['invertedrow', 'Bodyweight, back unloaded']],
   curlup: [['deadbug', 'Abs, lying down'], ['birddog', 'Back and hips, no load'], ['pallof', 'Core, anti-rotation']],
-  landminepress: [['inclinedb', 'Below overhead; turn palms in if the left shoulder complains'], ['pushup', 'No setup']],
+  landminepress: [['inclinedb', 'Below overhead; turn palms in if a shoulder complains'], ['pushup', 'No setup']],
   cgpushup: [['skull', 'Triceps only, lying down'], ['kickback', 'Triceps, lighter']],
   dbhipthrust: [['slhipthrust', 'One leg: the next step once the heaviest dumbbell is easy'], ['hipthrust', 'Barbell, off the padded box against the wall'], ['backext', 'Glutes and back of the hips']],
   hipthrust: [['dbhipthrust', 'Same glutes, lighter setup'], ['slhipthrust', 'One leg, no bar'], ['backext', 'Glutes and back of the hips']],
@@ -1356,7 +1356,7 @@ const planFor = (ds) => weekPlan.days[dayIdx(ds)];
 const isLift = (k) => k === 'A' || k === 'B' || k === 'Full';
 const isRide = (k) => k === 'Z2' || k === 'Intervals';
 const planLabel = (k) => (PLAN_KINDS.find((x) => x[0] === k) || [k, k])[1];
-const z2Band = () => { const m = maxHr || 168; return [Math.ceil(m * 0.65), Math.ceil(m * 0.75) - 1]; };
+const z2Band = () => (maxHr ? [Math.ceil(maxHr * 0.65), Math.ceil(maxHr * 0.75) - 1] : null);   // Peloton's zone 2, 65–75% of max
 
 function weekActual(wk0) {
   const days = [...Array(7)].map((_, i) => addDays(wk0, i));
@@ -1388,7 +1388,7 @@ function renderToday() {
   const liftedToday = (A.lifts[today] || []);
   const openToday = liftedToday.find((x) => !x.closed);
   const rodeToday = A.rides[today] || 0;
-  const [z0, z1] = z2Band();
+  const zb = z2Band();
 
   // The hero card: today's job.
   const hero = el('section', {class: 'hero', 'aria-label': 'Today'});
@@ -1398,7 +1398,7 @@ function renderToday() {
     for (const x of ['A', 'B', 'Full']) if (x !== m) alts.append(el('button', {type: 'button', text: x === 'Full' ? 'Full' : 'Workout ' + x, onclick: () => openSession(x)}));
     hero.append(alts);
   };
-  const rideText = (k) => (k === 'Z2' ? weekPlan.rideMin + ' min at ' + z0 + '–' + z1 + ' bpm (zone 2). Ride by heart rate, not the class’s power targets.' : weekPlan.rideMin + ' min with hard efforts, such as a Power Zone or interval class.');
+  const rideText = (k) => (k === 'Z2' ? weekPlan.rideMin + ' min in zone 2' + (zb ? ', ' + zb[0] + '–' + zb[1] + ' bpm' : ' (set your max heart rate in More › Settings to see the band)') + '. Ride by heart rate, not the class’s power targets.' : weekPlan.rideMin + ' min with hard efforts, such as a Power Zone or interval class.');
   hero.append(el('div', {class: 'kind', text: fmtDate(today)}));
   if (isLift(p)) {
     hero.append(el('h2', {text: 'Lift · ' + sessName(p)}));
@@ -1473,7 +1473,7 @@ function renderPlanPage() {
   const g = el('section', {class: 'gear'}, el('h2', {text: 'Ride length'}));
   g.append(el('div', {class: 'line'}, stepper(weekPlan.rideMin, 'minutes per ride', () => { setWeekPlan({days: weekPlan.days, rideMin: weekPlan.rideMin - 5}, true); render(); }, () => { setWeekPlan({days: weekPlan.days, rideMin: weekPlan.rideMin + 5}, true); render(); }, (v) => { if (v > 0) setWeekPlan({days: weekPlan.days, rideMin: v}, true); })));
   const L = weekPlan.days.filter(isLift).length, Rn = weekPlan.days.filter(isRide).length;
-  g.append(el('div', {class: 'meta', text: 'Week targets: ' + L + ' lift' + (L === 1 ? '' : 's') + ', ' + Rn + ' ride' + (Rn === 1 ? '' : 's') + ', ' + Rn * weekPlan.rideMin + ' minutes of riding. Zone 2 is ' + z2Band().join('–') + ' bpm from your max heart rate in Settings.'}));
+  g.append(el('div', {class: 'meta', text: 'Week targets: ' + L + ' lift' + (L === 1 ? '' : 's') + ', ' + Rn + ' ride' + (Rn === 1 ? '' : 's') + ', ' + Rn * weekPlan.rideMin + ' minutes of riding. ' + (z2Band() ? 'Zone 2 is ' + z2Band().join('–') + ' bpm from your max heart rate in Settings.' : 'Set your max heart rate in Settings to see your zone 2 band.')}));
   main.append(g);
 }
 

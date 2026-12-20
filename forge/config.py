@@ -15,6 +15,8 @@ BUILD_FILE = Path(os.environ.get("TL_BUILD_FILE", str(Path(__file__).resolve().p
 TZ = os.environ.get("TL_TZ", "America/Chicago")
 BIND = os.environ.get("TL_BIND", "0.0.0.0")
 PORT = int(os.environ.get("TL_PORT", "8095"))
+# Host names the server answers to, besides any *.ts.net name and loopback (blocks DNS-rebinding requests).
+ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("TL_ALLOWED_HOSTS", "").split(",") if h.strip()}
 
 SYNC_MINUTES = int(os.environ.get("TL_SYNC_MINUTES", "30"))  # Peloton poll interval
 BACKUP_HOUR = int(os.environ.get("TL_BACKUP_HOUR", "1"))     # local hour for the nightly snapshot

@@ -33,6 +33,7 @@ API (JSON):
 Everything else is served from app/.
 """
 import json
+import urllib.parse
 import mimetypes
 import re
 import sys
@@ -421,6 +422,12 @@ def make_handler(db_path, jobs):
         def log_message(self, fmt, *args):
             sys.stderr.write("%s %s\n" % (self.command, self.path.split("?")[0]))
 
+        def end_headers(self):
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            super().end_headers()
+
         def _json(self, code, obj):
             body = json.dumps(obj, default=str).encode()
             self.send_response(code)
@@ -623,7 +630,29 @@ def make_handler(db_path, jobs):
             self.end_headers()
             self.wfile.write(body)
 
+        def _host_ok(self):
+            host = (self.headers.get("Host") or "").strip().lower()
+            name = host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0] + "]"
+            return (name.endswith(".ts.net") or name in ("localhost", "127.0.0.1", "[::1]")
+                    or name in config.ALLOWED_HOSTS)
+
+        def _cross_site(self, method):
+            # A page on another site can make the browser send POST/PUT/DELETE here (it is reachable from the
+            # tailnet with no password). Browsers mark such requests with Origin; refuse any whose origin isn't
+            # this host. The phone page, curl and the iOS app send no Origin or this host's.
+            if method == "GET":
+                return False
+            origin = self.headers.get("Origin")
+            if not origin:
+                return False
+            mine = {(self.headers.get(h) or "").split(",")[0].strip().lower() for h in ("Host", "X-Forwarded-Host")} - {""}
+            return urllib.parse.urlparse(origin).netloc.lower() not in mine
+
         def _handle(self, method):
+            if not self._host_ok():
+                return self._json(421, {"error": "unknown host"})
+            if self._cross_site(method):
+                return self._json(403, {"error": "cross-site request refused"})
             try:
                 self._route(method)
             except BadRequest as e:
