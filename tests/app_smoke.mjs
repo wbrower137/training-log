@@ -117,6 +117,7 @@ try {
   assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'Full pairs one barbell lift and one bench angle per superset');
   d.querySelector('.tabs [data-s=A]').click();
   assert.ok(!/straight sets/.test(d.querySelector('main').textContent), 'A pairs one barbell lift and one bench angle per superset');
+  assert.equal(d.querySelector('#c-hipthrust .chips [aria-pressed=true]').textContent, '16″', 'hip thrusts start on the 16-inch side');
   d.querySelector('.tabs [data-s=B]').click();
 
   // Max-effort hold: count-in, then a stopwatch whose Stop fills in the seconds.

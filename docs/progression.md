@@ -55,11 +55,11 @@ Barbell lifts have a **Ramp sets done** box under the note: the bar × 8, then t
 
 ## Supersets, the one barbell and the one bench
 
-There is one barbell, and barbell lifts and landmine lifts both need it with different plates. There is one adjustable bench, used flat (bench press, hip thrusts, skull crushers, split squats) or inclined (chest-supported row, incline press, incline curls, Y-raises). A superset alternates its exercises round by round, so two barbell lifts, or a flat-bench lift with an incline-bench lift, would mean re-plating or resetting the bench every round. The default templates avoid both: each barbell or landmine lift is paired with dumbbell or bodyweight work, and the chest-supported row goes with the squat (bench inclined outside the rack) rather than the bench press. If a block you build breaks either rule, the log runs it as straight sets instead (every set of the first, re-plate or reset once, then the second), and the template editor and the Swap list both say so.
+There is one barbell, and barbell lifts and landmine lifts both need it with different plates. There is one adjustable bench, used flat (bench press, dumbbell hip thrusts, skull crushers, split squats) or inclined (chest-supported row, incline press, incline curls, Y-raises). A superset alternates its exercises round by round, so two barbell lifts, or a flat-bench lift with an incline-bench lift, would mean re-plating or resetting the bench every round. The default templates avoid both: each barbell or landmine lift is paired with dumbbell or bodyweight work, and the chest-supported row goes with the squat (bench inclined outside the rack) rather than the bench press. If a block you build breaks either rule, the log runs it as straight sets instead (every set of the first, re-plate or reset once, then the second), and the template editor and the Swap list both say so.
 
-## Step-up box
+## The box
 
-Step-ups record the box height, 16, 18 or 20 inches. Today's choice carries to the next session; 18 is the default. The weight rules ignore it for now, so a change of box is a judgement call on the weight.
+Step-ups and barbell hip thrusts use the wooden box and record its height, 16, 18 or 20 inches. Step-ups start at 18 and hip thrusts at 16 (the barbell hip thrust is done off the box, against the wall with the edge padded, because the bench rocks and slides under a loaded bar); after that each keeps the height last used. Turning the box between exercises takes seconds, so sharing it doesn't stop two exercises being supersetted. The weight rules ignore it for now, so a change of box is a judgement call on the weight.
 
 ## Test sessions
 

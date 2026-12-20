@@ -279,7 +279,7 @@ const EX = {
   pullup: {name: 'Pull-ups, 3 s lowering', kind: 'band', rep: [4, 6], note: 'Band-assisted until 6 clean reps'},
   bench: {name: 'Bench press', kind: 'bar', bench: 'flat', rep: [4, 8], note: 'Ramp: bar × 8, then about 70% × 5 · safeties set'},
   row: {name: 'Barbell bent-over row', kind: 'bar', rep: [6, 8], note: 'Chest-supported row is easier on the low back'},
-  hipthrust: {name: 'Barbell hip thrust', kind: 'bar', bench: 'flat', rep: [8, 12], note: 'Only on a support that can’t rock or slide, not the bench · pad on the bar · first time, one lighter ramp set'},
+  hipthrust: {name: 'Barbell hip thrust', kind: 'bar', box: 16, rep: [8, 12], note: 'Off the wooden box, not the bench: box against the wall, edge padded · pad on the bar'},
   backext: {name: 'Back extension', kind: 'plate', rep: [10, 15], note: '0 = bodyweight · hold a plate once 15 is easy'},
   kneeraise: {name: 'Knee raises, vertical bench', kind: 'bw', rep: [10, 12], note: 'Lower slowly'},
   curl: {name: 'Dumbbell curl', kind: 'db', rep: [8, 12]},
@@ -290,7 +290,7 @@ const EX = {
   plyopush: {name: 'Explosive incline push-up', kind: 'bw', bench: 'flat', rep: [5, 5], note: 'Hands on the bench · push so they leave it'},
   rdl: {name: 'Romanian deadlift', kind: 'bar', rep: [6, 10], note: 'Ramp: bar × 8, then about 70% × 5'},
   ohp: {name: 'One-arm dumbbell press', kind: 'db', rep: [6, 8], side: true, note: 'Landmine press if shoulders object'},
-  stepup: {name: 'Step-ups onto the box', kind: 'db', rep: [8, 10], side: true, box: true, note: 'Weight per hand · slow 3 s step down'},
+  stepup: {name: 'Step-ups onto the box', kind: 'db', rep: [8, 10], side: true, box: 18, note: 'Weight per hand · slow 3 s step down'},
   chinup: {name: 'Chin-ups, 3 s lowering', kind: 'band', rep: [4, 6], note: 'Palms facing you · band until 6 clean reps'},
   dip: {name: 'Dips on the dip bars', kind: 'band', rep: [6, 10], note: 'Band-assisted · bench dips if shoulders object'},
   calf: {name: 'Standing calf raise', kind: 'db', rep: [10, 15], note: 'On a plate edge, full stretch'},
@@ -324,7 +324,7 @@ const EX = {
   cgpushup: {name: 'Close-grip push-ups', kind: 'bw', rep: [8, 15], note: 'Hands under the shoulders, elbows in'},
   farmerhold: {name: 'Farmer hold (standing)', kind: 'dbtime', sec: 45, note: 'Weight per hand'},
   squatjump: {name: 'Small squat jump', kind: 'bw', rep: [5, 5], note: 'Quarter-depth, land softly'},
-  faststepup: {name: 'Fast step-up', kind: 'bw', rep: [5, 5], side: true, box: true, note: 'Drive up as fast as you can'},
+  faststepup: {name: 'Fast step-up', kind: 'bw', rep: [5, 5], side: true, box: 18, note: 'Drive up as fast as you can'},
   fastpushup: {name: 'Fast push-up (floor)', kind: 'bw', rep: [5, 5]},
   dbrdl: {name: 'Dumbbell Romanian deadlift', kind: 'db', rep: [8, 12], note: 'Weight per hand'},
   slrdl: {name: 'Single-leg dumbbell RDL', kind: 'db', rep: [6, 10], side: true},
@@ -353,7 +353,7 @@ const ALT = {
   curlup: [['deadbug', 'Abs, lying down'], ['birddog', 'Back and hips, no load'], ['pallof', 'Core, anti-rotation']],
   landminepress: [['inclinedb', 'Below overhead; turn palms in if the left shoulder complains'], ['pushup', 'No setup']],
   cgpushup: [['skull', 'Triceps only, lying down'], ['kickback', 'Triceps, lighter']],
-  dbhipthrust: [['slhipthrust', 'One leg: the next step once the heaviest dumbbell is easy'], ['hipthrust', 'Barbell: only on a support that can’t rock or slide'], ['backext', 'Glutes and back of the hips']],
+  dbhipthrust: [['slhipthrust', 'One leg: the next step once the heaviest dumbbell is easy'], ['hipthrust', 'Barbell, off the padded box against the wall'], ['backext', 'Glutes and back of the hips']],
   hipthrust: [['dbhipthrust', 'Same glutes, lighter setup'], ['slhipthrust', 'One leg, no bar'], ['backext', 'Glutes and back of the hips']],
   backext: [['ballback', 'Same low back'], ['birddog', 'Low back, no equipment']],
   kneeraise: [['curlup', 'Abs without bending the spine'], ['deadbug', 'Abs, lying down'], ['pallof', 'Core, anti-rotation']],
@@ -363,7 +363,7 @@ const ALT = {
   suitcase: [['farmer', 'Grip, both hands'], ['suitcasehold', 'Core and grip, standing still']],
   speedsquat: [['squatjump', 'Leg power, with a small jump'], ['faststepup', 'Leg power, one leg']],
   plyopush: [['fastpushup', 'Same, on the floor'], ['pushup', 'Upper body, no speed']],
-  rdl: [['dbrdl', 'Same hamstrings and glutes'], ['slrdl', 'One leg, balance too'], ['dbhipthrust', 'Glutes and hamstrings, back unloaded']],
+  rdl: [['dbrdl', 'Same hamstrings and glutes'], ['slrdl', 'One leg, balance too'], ['hipthrust', 'Glutes and hamstrings, back unloaded']],
   ohp: [['landminepress', 'Angled press, easier on the shoulders'], ['inclinedb', 'Below overhead']],
   stepup: [['revlunge', 'Same legs'], ['splitsquat', 'Same legs, harder'], ['goblet', 'Both legs']],
   chinup: [['pullup', 'Same pull, more back'], ['bandpulldown', 'Same lats, lighter'], ['negpullup', 'Lowering only']],
@@ -375,12 +375,12 @@ const ALT = {
   hang: [['flexhang', 'Grip and lats'], ['farmerhold', 'Grip, standing']]
 };
 const SESS = {
-  A: [{l: 'Pair 1', r: 120, x: [['squat', 2], ['chestrow', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['pullup', 2]]}, {l: 'Pair 3', r: 60, x: [['dbhipthrust', 2], ['backext', 2]]}, {l: 'Arms', r: 30, x: [['curl', 2], ['skull', 2]]}, {l: 'Finish', r: 45, x: [['farmer', 2]]}],
+  A: [{l: 'Pair 1', r: 120, x: [['squat', 2], ['chestrow', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['pullup', 2]]}, {l: 'Pair 3', r: 60, x: [['hipthrust', 2], ['backext', 2]]}, {l: 'Arms', r: 30, x: [['curl', 2], ['skull', 2]]}, {l: 'Finish', r: 45, x: [['farmer', 2]]}],
   B: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['rdl', 2], ['cgpushup', 2]]}, {l: 'Pair 2', r: 90, x: [['stepup', 2], ['chinup', 2]]}, {l: 'Pair 3', r: 90, x: [['landminepress', 2], ['calf', 2]]}, {l: 'Arms', r: 30, x: [['hammer', 2], ['reardelt', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}],
-  Full: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['squat', 2], ['chestrow', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['pullup', 2]]}, {l: 'Pair 3', r: 120, x: [['rdl', 3], ['skull', 2]]}, {l: 'Pair 4', r: 90, x: [['dbhipthrust', 3], ['curl', 2]]}, {l: 'Pair 5', r: 90, x: [['landminepress', 3], ['stepup', 3]]}, {l: 'Back', r: 60, x: [['backext', 2]]}, {l: 'Carries', r: 45, x: [['farmer', 2], ['suitcase', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}]
+  Full: [{l: 'Power', r: 60, x: [['speedsquat', 2], ['plyopush', 2]]}, {l: 'Pair 1', r: 120, x: [['squat', 2], ['chestrow', 2]]}, {l: 'Pair 2', r: 120, x: [['bench', 2], ['pullup', 2]]}, {l: 'Pair 3', r: 120, x: [['rdl', 3], ['skull', 2]]}, {l: 'Pair 4', r: 90, x: [['hipthrust', 3], ['curl', 2]]}, {l: 'Pair 5', r: 90, x: [['landminepress', 3], ['stepup', 3]]}, {l: 'Back', r: 60, x: [['backext', 2]]}, {l: 'Carries', r: 45, x: [['farmer', 2], ['suitcase', 2]]}, {l: 'Finish', r: 0, x: [['hang', 1]]}]
 };
 const CUE = {
-  squat: 'Brace, sit down between your hips, knees track over toes, drive up through mid-foot.', pullup: 'Start from a dead hang, pull your chest to the bar, lower for 3 s.', bench: 'Shoulder blades pinched, bar to the lower chest, press up and slightly back.', row: 'Hinge to about 45°, flat back, pull the bar to your belly button.', hipthrust: 'Chin tucked, drive through your heels, ribs down; hips level with shoulders at the top.', backext: 'Hinge at the hips with a flat back; stop when your body is straight, no higher.', kneeraise: 'Back against the pad, curl your knees toward your chest without swinging, lower slowly.', curl: 'Elbows pinned at your sides, no swinging, lower slowly.', skull: 'Lying on the bench, elbows pointed up, lower the dumbbells beside your head.', farmer: 'Stand tall, shoulders down, short quick steps.', suitcase: 'One dumbbell, stay perfectly upright; don\u2019t lean toward it.', speedsquat: 'Sit back to touch the bench, then stand up as fast as you can.', plyopush: 'Body straight, lower to the bench, push hard enough that your hands leave it.', rdl: 'Soft knees, push the hips back, bar close to your legs; stop at mid-shin with a flat back.', ohp: 'Squeeze your glutes, press straight up beside your head, don\u2019t lean back.', stepup: 'Whole foot on the box, drive through that heel, lower over 3 s.', chinup: 'Palms toward you, chin over the bar, lower for 3 s.', dip: 'Lean slightly forward, lower until your shoulders are just below your elbows, press up.', calf: 'Full stretch at the bottom, pause at the top.', sideplank: 'Elbow under the shoulder, hips up, straight line from head to feet.', hammer: 'Palms facing each other, elbows still.', reardelt: 'Hinge forward, slight bend in the elbows, raise out to the sides leading with the elbows.', hang: 'Full grip, shoulders slightly engaged, breathe.',
+  squat: 'Brace, sit down between your hips, knees track over toes, drive up through mid-foot.', pullup: 'Start from a dead hang, pull your chest to the bar, lower for 3 s.', bench: 'Shoulder blades pinched, bar to the lower chest, press up and slightly back.', row: 'Hinge to about 45°, flat back, pull the bar to your belly button.', hipthrust: 'Upper back on the padded box edge, chin tucked, drive through your heels, ribs down; hips level with shoulders at the top.', backext: 'Hinge at the hips with a flat back; stop when your body is straight, no higher.', kneeraise: 'Back against the pad, curl your knees toward your chest without swinging, lower slowly.', curl: 'Elbows pinned at your sides, no swinging, lower slowly.', skull: 'Lying on the bench, elbows pointed up, lower the dumbbells beside your head.', farmer: 'Stand tall, shoulders down, short quick steps.', suitcase: 'One dumbbell, stay perfectly upright; don\u2019t lean toward it.', speedsquat: 'Sit back to touch the bench, then stand up as fast as you can.', plyopush: 'Body straight, lower to the bench, push hard enough that your hands leave it.', rdl: 'Soft knees, push the hips back, bar close to your legs; stop at mid-shin with a flat back.', ohp: 'Squeeze your glutes, press straight up beside your head, don\u2019t lean back.', stepup: 'Whole foot on the box, drive through that heel, lower over 3 s.', chinup: 'Palms toward you, chin over the bar, lower for 3 s.', dip: 'Lean slightly forward, lower until your shoulders are just below your elbows, press up.', calf: 'Full stretch at the bottom, pause at the top.', sideplank: 'Elbow under the shoulder, hips up, straight line from head to feet.', hammer: 'Palms facing each other, elbows still.', reardelt: 'Hinge forward, slight bend in the elbows, raise out to the sides leading with the elbows.', hang: 'Full grip, shoulders slightly engaged, breathe.',
   goblet: 'Dumbbell at the chest, elbows inside the knees at the bottom.', frontsquat: 'Bar on the front of the shoulders, elbows high, stay upright.', splitsquat: 'Rear foot on the bench, drop straight down, front knee over the toes.', bandpulldown: 'Band over the bar, kneel, pull your elbows down to your sides.', negpullup: 'Step up to the top, lower over 5 s.', dbbench: 'Dumbbells over the chest, lower to chest level, press them together.', inclinedb: 'Bench at about 30°, lower to the upper chest.', pushup: 'Body straight, chest to the floor, elbows about 45° from your body.', dbrow: 'Hand and knee on the bench, pull the dumbbell to your hip.', landminerow: 'Straddle the bar, hinge, pull the end toward your chest.', invertedrow: 'Bar at hip height, body straight, pull your chest to the bar.', dbhipthrust: 'Dumbbell on the hips, drive through your heels, squeeze at the top.', slhipthrust: 'One foot planted, other knee up, drive your hips level.', ballback: 'Hips on the ball, feet braced, lift to a straight line.', birddog: 'On hands and knees, reach the opposite arm and leg, hold 2 s, no twisting.', hangknee: 'Hang from the bar, curl your knees up without swinging.', deadbug: 'Low back flat to the floor, lower the opposite arm and leg slowly.', inclinecurl: 'Lie back on the incline bench, arms hanging, curl without moving your elbows.', bandcurl: 'Stand on the band, curl with your elbows pinned.', ohext: 'One dumbbell overhead in both hands, lower behind your head, elbows forward.', kickback: 'Hinge forward, upper arm still, straighten the elbow fully.', benchdip: 'Hands on the bench edge, lower until your elbows reach 90°.', cgpushup: 'Hands under the shoulders, elbows brush your ribs.', farmerhold: 'Stand tall holding both dumbbells, shoulders down.', squatjump: 'Quarter squat, jump a few inches, land softly.', faststepup: 'Drive up onto the box as fast as you can, step down with control.', fastpushup: 'Lower with control, push up as fast as you can.', dbrdl: 'Dumbbells close to your legs, hips back, flat back.', slrdl: 'Stand on one leg, hinge forward, back leg straight behind you.', goodmorning: 'Bar on the upper back, soft knees, hinge until your torso is near horizontal.', landminepress: 'Hold the bar end at the shoulder, press up and forward.', dbpress: 'Press both dumbbells overhead, ribs down.', arnold: 'Start with palms facing you, rotate them out as you press.', revlunge: 'Step back, lower the back knee toward the floor, push through the front heel.', slcalf: 'One foot on a plate edge, full stretch, pause at the top.', seatedcalf: 'Dumbbell on the knees, heels all the way down, then up high.', pallof: 'Band at chest height to your side, press straight out and resist the twist.', suitcasehold: 'One dumbbell at your side, stand perfectly upright.', facepull: 'Band at face height, pull toward your forehead, elbows high.', pullapart: 'Arms straight out front, pull the band apart to your chest.', ytraise: 'Chest on the incline bench, raise your arms in a Y, thumbs up.', flexhang: 'Chin over the bar, hold still.', chestrow: 'Bench at about 30°, chest on the pad, pull both dumbbells to your lower ribs.', curlup: 'One knee bent, hands under the arch of your low back; lift head and shoulders slightly as one unit and hold.'
 };
 const WARM = ['Jumping jacks · 60 s', 'McGill curl-up · 3 × 10 s holds', 'Side plank · 3 × 10 s / side', 'Bird dog · 3 × 10 s / side', 'Bodyweight squats · 10', 'Band pull-aparts · 15'];
@@ -426,8 +426,7 @@ const CLASH_BLOCK = {barbell: 'Both need the barbell, so these run one after the
 const CLASH_SWAP = {barbell: ' · needs the barbell too, so this block would run as straight sets', bench: ' · needs the bench at a different angle, so this block would run as straight sets'};
 const CLASH_TPL = {barbell: 'Two barbell lifts in one block: they’ll run as straight sets, re-plating once in between. Pair a barbell lift with dumbbells or bodyweight to keep it a superset.',
   bench: 'This block needs the bench flat and inclined: it’ll run as straight sets, resetting the bench once in between. Pair lifts that use the same angle, or no bench, to keep it a superset.'};
-const BOXES = [16, 18, 20];   // step-up box heights, inches
-const BOX_DEFAULT = 18;
+const BOXES = [16, 18, 20];   // the wooden box's three heights, inches; each exercise names its starting height as `box`
 
 // ---- state ----
 let db = null;
@@ -612,11 +611,11 @@ function order() {
   }
   return out;
 }
-// Step-up box height for today: what you picked, else last time's, else 18".
+// Box height for today: what you picked, else last time's, else the exercise's starting height.
 function boxFor(ex) {
   if (cur && cur.box && cur.box[ex]) return cur.box[ex];
   for (const w of workouts) if (w.id !== (cur && cur.id) && w.box && w.box[ex]) return w.box[ex];
-  return BOX_DEFAULT;
+  return EX[ex].box;
 }
 // What's next: stay in the block you're working in (the partner's set in this round first), then move on.
 let lastLogged = null;
@@ -1501,7 +1500,7 @@ function renderRulesPage() {
   sec('Ramp sets and test sessions',
     p('Barbell lifts have a Ramp sets done box: the bar × 8, then about 70% of today’s weight × 5. Ticking it records that you ramped; ramps are not working sets, so they never count toward a step.'),
     p('Testing mode (Settings) saves sessions to forge so you can check the connection, but keeps them apart: the rules, Progress, History, the weekly numbers and the CSV copy on GitHub all ignore them.'),
-    p('Step-ups record the box height (16, 18 or 20 inches; 18 unless you pick another). The weight rules don’t use it yet, so when you change the box, judge the weight yourself.'),
+    p('Step-ups and barbell hip thrusts record the box height (16, 18 or 20 inches). Step-ups start at 18 and hip thrusts at 16; after that each keeps the height you used last. The weight rules don’t use it yet, so when you change the box, judge the weight yourself.'),
     p('One barbell, one bench: a block that holds two barbell or landmine lifts, or two lifts that need the bench at different angles (flat versus incline), runs as straight sets (all of the first, re-plate or reset the bench once, then the second) instead of alternating, which would mean doing that every round.'));
   main.append(el('p', {class: 'meta'}, 'The same rules with the reasoning: ', el('a', {href: 'https://github.com/wbrower137/training-log/blob/main/docs/progression.md', target: '_blank', rel: 'noopener', text: 'docs/progression.md'}), '.'));
 }
