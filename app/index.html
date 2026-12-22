@@ -55,6 +55,7 @@ h1{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",san
 .wbar .fill{height:100%;border-radius:5px;background:var(--ink);opacity:.7}
 .wbar .fill.met{background:var(--green);opacity:1}
 .wbar b{font-variant-numeric:tabular-nums;font-weight:600}
+.wbar.zb{grid-template-columns:7.5em 1fr 7.2em}.wbar.zb b{text-align:right}
 .wplan{width:100%;min-width:100%;justify-self:stretch;border-collapse:collapse;font-size:15px}
 .wplan td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
 .wplan td:first-child{white-space:nowrap;color:var(--muted);width:4.6em}
@@ -1765,7 +1766,7 @@ function zonePanel(pts, dur, opts) {
 function zoneBars(title, secs, names) {
   const tot = secs.reduce((a, b) => a + b, 0) || 1;
   const card = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: title})));
-  secs.forEach((s, i) => card.append(el('div', {class: 'wbar'}, el('span', {text: names[i]}),
+  secs.forEach((s, i) => card.append(el('div', {class: 'wbar zb'}, el('span', {text: names[i]}),
     el('div', {class: 'track'}, el('div', {class: 'fill', style: 'width:' + Math.round(s / tot * 100) + '%;opacity:' + (0.35 + 0.65 * i / (secs.length - 1))})),
     el('b', {text: mmss(s) + ' · ' + Math.round(s / tot * 100) + '%'}))));
   return card;

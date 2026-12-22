@@ -52,6 +52,10 @@ class SecurityTests(unittest.TestCase):
             self.assertNotIn(b"root:", body, p)
             self.assertIn(code, (400, 404), p)
 
+    def test_ride_samples_route_only_takes_ids(self):
+        self.assertEqual(self.req("GET", "/api/peloton/workouts/abc123/samples")[0], 200)
+        self.assertEqual(self.req("GET", "/api/peloton/workouts/abc'--/samples")[0], 404)
+
     def test_errors_dont_leak_details(self):
         code, _, body = self.req("PUT", "/api/strength/sessions/x", {"Content-Type": "application/json"}, b"{not json")
         self.assertEqual(code, 400)
