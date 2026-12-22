@@ -20,6 +20,7 @@ API (JSON):
   GET  /api/settings/{key}              gym | templates | bands | ftp | maxhr | weekplan
   PUT  /api/settings/{key}
   GET  /api/peloton/workouts?since=D    Peloton workout summaries
+  GET  /api/peloton/workouts/ID/samples one workout's 1-second samples (t, power, cadence, heart_rate)
   POST /api/sync/peloton                run a Peloton sync now
   POST /api/export                      export to the data repo now
   GET  /api/withings/status             is the scale connected; last pull; latest weigh-in
@@ -534,6 +535,11 @@ def make_handler(db_path, jobs):
                     if status == "deleted":
                         jobs.mark_dirty()
                     return self._json(200 if status == "deleted" else 404, {"status": status})
+                m = re.fullmatch(r"/api/peloton/workouts/([A-Za-z0-9]{1,64})/samples", url.path)
+                if method == "GET" and m:
+                    rows = conn.execute("SELECT t, power, cadence, heart_rate FROM peloton_samples WHERE workout_id = ? ORDER BY t",
+                                        (m.group(1),)).fetchall()
+                    return self._json(200, [[r["t"], r["power"], r["cadence"], r["heart_rate"]] for r in rows])
                 if method == "GET" and url.path == "/api/peloton/workouts":
                     rows = conn.execute(
                         "SELECT * FROM peloton_workouts" + (" WHERE local_date >= ?" if since else "")
