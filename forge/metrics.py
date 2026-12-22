@@ -34,6 +34,17 @@ VO2_MIN_EFFORT_S = 120        # an effort counts from 2 minutes ...
 VO2_SESSION_S = 8 * 60        # ... and 8 minutes of such efforts make a VO2 session
 Z2 = (0.56, 0.75)             # x FTP, on 30-second average power
 SMOOTH_S = 30
+# Heart-rate measures on rides (ride_hr):
+HR_Z2 = (0.65, 0.75)          # x max HR: zone 2 (Peloton's heart-rate zones)
+HR_HARD = 0.75                # x max HR and above: zone 3 or harder
+STEADY_SKIP_S = 10 * 60       # efficiency and drift leave out the first 10 minutes (warm-up, heart rate catching up)
+STEADY_MIN_S = 30 * 60        # ... and need a ride of 30 minutes or more
+BAND_W = (150, 175)           # heart rate at this power: 2-minute average power in the band ...
+BAND_LAG_S = 120              # ... (heart rate lags power, so it's compared with the preceding 2 minutes)
+BAND_MIN_S = 300              # ... with at least 5 minutes in the band
+EST_FTP = 0.95                # estimated FTP = 95% of the best 20-minute power ...
+EST_FTP_WEEKS = 6             # ... over the last 6 weeks
+FTP_STALE = 1.10              # the FTP in use is stale when it's more than 10% above the estimate
 STALL_WEEKS = 6
 
 GROUPS = {
@@ -98,6 +109,59 @@ def ride_zones(samples, ftp):
     return vo2, z2
 
 
+def _median(v):
+    v = sorted(v)
+    return None if not v else v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2
+
+
+def ride_hr(samples, max_hr, duration_s):
+    """Heart-rate measures of one ride from 1-second (t, power, heart_rate) samples:
+    hr_z2_s / hr_hard_s: seconds in heart-rate zone 2 / zone 3 and up (needs max_hr);
+    ef: normalized power / mean heart rate after the first 10 minutes (rides of 30 min+);
+    hr_band: median heart rate while the preceding 2-minute power is 150-175 W (5 min+ of it);
+    drift: % fall in power per heartbeat from the first half to the second half of the steady part."""
+    hrs = [(t, h) for t, _, h in samples if h]
+    out = {"hr_z2_s": 0, "hr_hard_s": 0, "ef": None, "hr_band": None, "drift": None}
+    if not hrs:
+        return out
+    hgrid = per_second({t: h for t, h in hrs})
+    if max_hr:
+        out["hr_z2_s"] = sum(1 for h in hgrid if HR_Z2[0] * max_hr <= h < HR_Z2[1] * max_hr)
+        out["hr_hard_s"] = sum(1 for h in hgrid if h >= HR_HARD * max_hr)
+    pgrid = per_second({t: p for t, p, _ in samples if p is not None})
+    n = min(len(pgrid), len(hgrid))
+    if n < BAND_LAG_S:
+        return out
+    # Heart rate at a fixed power.
+    run, band = sum(pgrid[:BAND_LAG_S]), []
+    for i in range(BAND_LAG_S, n):
+        if BAND_W[0] <= run / BAND_LAG_S <= BAND_W[1] and hgrid[i] > 0:
+            band.append(hgrid[i])
+        run += pgrid[i] - pgrid[i - BAND_LAG_S]
+    if len(band) >= BAND_MIN_S:
+        out["hr_band"] = round(_median(band), 1)
+    # Efficiency and drift on the steady part of longer rides.
+    if (duration_s or 0) >= STEADY_MIN_S and n > STEADY_SKIP_S + 600:
+        p, h = pgrid[STEADY_SKIP_S:n], hgrid[STEADY_SKIP_S:n]
+        if sum(1 for x in h if x > 0) >= 0.8 * len(h):
+            s30, run = [], sum(p[:SMOOTH_S])
+            for i in range(SMOOTH_S, len(p)):
+                s30.append(run / SMOOTH_S)
+                run += p[i] - p[i - SMOOTH_S]
+            np_ = (sum(x ** 4 for x in s30) / len(s30)) ** 0.25 if s30 else 0
+            hv = [x for x in h if x > 0]
+            if np_ and hv:
+                out["ef"] = round(np_ / (sum(hv) / len(hv)), 3)
+            half = len(p) // 2
+            def ratio(pp, hh):
+                hh2 = [x for x in hh if x > 0]
+                return (sum(pp) / len(pp)) / (sum(hh2) / len(hh2)) if pp and hh2 else None
+            a, b = ratio(p[:half], h[:half]), ratio(p[half:], h[half:])
+            if a and b:
+                out["drift"] = round((a / b - 1) * 100, 1)
+    return out
+
+
 def ftp_setting(conn):
     row = conn.execute("SELECT value FROM settings WHERE key = 'ftp'").fetchone()
     try:
@@ -110,8 +174,9 @@ def ftp_setting(conn):
 def rides(conn):
     """One row per Peloton cycling workout with its zone seconds."""
     ftp_fixed = ftp_setting(conn)
+    max_hr = hr.setting_max_hr(conn)
     out = []
-    for w in conn.execute("SELECT id, local_date, title, duration_s, ftp, best_180s_w, best_1200s_w FROM peloton_workouts "
+    for w in conn.execute("SELECT id, local_date, title, duration_s, ftp, best_180s_w, best_1200s_w, work_kj FROM peloton_workouts "
                           "WHERE discipline = 'cycling' ORDER BY start_time, id").fetchall():
         ftp = ftp_fixed or w["ftp"]
         vo2 = z2 = 0
@@ -127,10 +192,37 @@ def rides(conn):
                     conn.execute("INSERT OR REPLACE INTO ride_zones (workout_id, ftp, vo2_s, z2_s) VALUES (?, ?, ?, ?)",
                                  (w["id"], ftp, vo2, z2))
                     conn.commit()
+        key = int(max_hr or 0)
+        hit = conn.execute("SELECT data FROM ride_hr WHERE workout_id = ? AND max_hr = ?", (w["id"], key)).fetchone()
+        if hit:
+            hm = json.loads(hit["data"])
+        else:
+            samples = conn.execute("SELECT t, power, heart_rate FROM peloton_samples WHERE workout_id = ? ORDER BY t",
+                                   (w["id"],)).fetchall()
+            hm = ride_hr([(r["t"], r["power"], r["heart_rate"]) for r in samples], max_hr, w["duration_s"])
+            with db.write_lock:
+                conn.execute("INSERT OR REPLACE INTO ride_hr (workout_id, max_hr, data) VALUES (?, ?, ?)", (w["id"], key, json.dumps(hm)))
+                conn.commit()
         out.append({"id": w["id"], "local_date": w["local_date"], "title": w["title"], "duration_s": w["duration_s"],
                     "ftp_used": ftp, "vo2_s": vo2, "z2_s": z2, "vo2_session": int(vo2 >= VO2_SESSION_S),
-                    "best_180s_w": w["best_180s_w"], "best_1200s_w": w["best_1200s_w"]})
+                    "best_180s_w": w["best_180s_w"], "best_1200s_w": w["best_1200s_w"], "work_kj": w["work_kj"], **hm})
     return out
+
+
+DEFAULT_PLAN = {"days": ["Z2", "A", "Z2", "B", "Rest", "Full", "Z2"], "rideMin": 45}   # same as the app's
+
+
+def week_plan(conn):
+    """Targets from the week plan: lift days, ride days, ride days x ride length."""
+    row = conn.execute("SELECT value FROM settings WHERE key = 'weekplan'").fetchone()
+    try:
+        p = json.loads(row["value"]) if row else DEFAULT_PLAN
+        days, ride_min = list(p["days"]), int(p.get("rideMin") or 45)
+    except (TypeError, ValueError, KeyError):
+        days, ride_min = DEFAULT_PLAN["days"], DEFAULT_PLAN["rideMin"]
+    lifts = sum(d in ("A", "B", "Full") for d in days)
+    rides_ = sum(d in ("Z2", "Intervals") for d in days)
+    return {"lifts": lifts, "rides": rides_, "ride_min": rides_ * ride_min}
 
 
 def weekly(conn, through=None):
@@ -145,6 +237,8 @@ def weekly(conn, through=None):
                         **{f"e1rm_{x}": None for x in MAIN_LIFTS},
                         **{f"pain_{p}": 0 for p in PAIN_SITES}, "pain_other": 0,
                         "rides": 0, "ride_min": 0, "vo2_sessions": 0, "vo2_min": 0, "z2_min": 0,
+                        "ride_z2_min": 0, "ride_z2_pwr_min": 0, "ride_hard_min": 0, "ride_kj": 0,
+                        "ride_ef": None, "ride_hr_band": None, "ride_drift": None, "ftp_used": None, "est_ftp": None, "ftp_stale": 0,
                         "hr_sessions": 0, "hr_min": 0, "hr_z2_min": 0,
                         "best_180s_w": None, "best_1200s_w": None,
                         "weigh_ins": 0, "bp_readings": 0, **{k: None for k in BODY_COLS},
@@ -177,6 +271,8 @@ def weekly(conn, through=None):
             if x["pain_site"]:
                 row[f"pain_{x['pain_site']}" if x["pain_site"] in PAIN_SITES else "pain_other"] += 1
 
+    max_hr = hr.setting_max_hr(conn)
+    per_week = {}
     for r in rides(conn):
         if not r["local_date"] or (r["duration_s"] or 0) < RIDE_MIN_S:
             continue
@@ -185,7 +281,18 @@ def weekly(conn, through=None):
         row["ride_min"] += round((r["duration_s"] or 0) / 60)
         row["vo2_sessions"] += r["vo2_session"]
         row["vo2_min"] += round(r["vo2_s"] / 60)
-        row["z2_min"] += round(r["z2_s"] / 60)
+        row["ride_z2_pwr_min"] += round(r["z2_s"] / 60)
+        row["ride_z2_min"] += round(r["hr_z2_s"] / 60)
+        row["ride_hard_min"] += round(r["hr_hard_s"] / 60)
+        # Zone 2 counts by heart rate once a max heart rate is set; until then, by power.
+        row["z2_min"] += round((r["hr_z2_s"] if max_hr else r["z2_s"]) / 60)
+        row["ride_kj"] += round(r["work_kj"] or 0)
+        if r["ftp_used"]:
+            row["ftp_used"] = r["ftp_used"]
+        pw = per_week.setdefault(row["week"], {"ef": [], "hr_band": [], "drift": []})
+        for k in pw:
+            if r.get(k) is not None:
+                pw[k].append(r[k])
         for k in ("best_180s_w", "best_1200s_w"):
             if r[k] is not None:
                 row[k] = r[k] if row[k] is None else max(row[k], r[k])
@@ -233,9 +340,18 @@ def weekly(conn, through=None):
         wk(d.isoformat())
         d += timedelta(days=7)
     rows = [weeks[k] for k in sorted(weeks)]
+    plan = week_plan(conn)
     for i, row in enumerate(rows):
-        row["minimum_week"] = int(row["strength_sessions"] >= 2 and row["vo2_sessions"] >= 1)
-        row["full_week"] = int(row["strength_sessions"] >= 3 and row["rides"] >= 2 and row["vo2_sessions"] >= 1)
+        pw = per_week.get(row["week"], {})
+        for col, k, dp in (("ride_ef", "ef", 3), ("ride_hr_band", "hr_band", 1), ("ride_drift", "drift", 1)):
+            m = _median(pw.get(k, []))
+            row[col] = None if m is None else round(m, dp)
+        best = [r["best_1200s_w"] for r in rows[max(0, i - EST_FTP_WEEKS + 1):i + 1] if r["best_1200s_w"]]
+        row["est_ftp"] = round(EST_FTP * max(best)) if best else None
+        row["ftp_stale"] = int(bool(row["ftp_used"] and row["est_ftp"] and row["ftp_used"] > FTP_STALE * row["est_ftp"]))
+        # The week against the week plan (settings `weekplan`; the app's default plan until one is saved).
+        row["minimum_week"] = int(row["strength_sessions"] >= plan["lifts"] and row["rides"] >= plan["rides"])
+        row["full_week"] = int(row["minimum_week"] and row["ride_min"] >= plan["ride_min"])
         window = rows[max(0, i - STALL_WEEKS + 1):i + 1]
         stalled = []
         for lift in MAIN_LIFTS:

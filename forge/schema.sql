@@ -112,6 +112,14 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 -- Zone seconds per ride at a given FTP, so metrics don't re-scan every sample on each export.
+-- Heart-rate measures per ride (metrics.ride_hr), cached per max heart rate (0 = none set).
+CREATE TABLE IF NOT EXISTS ride_hr (
+  workout_id TEXT NOT NULL,
+  max_hr     INTEGER NOT NULL,
+  data       TEXT NOT NULL,              -- JSON: hr_z2_s, hr_hard_s, ef, hr_band, drift
+  PRIMARY KEY (workout_id, max_hr)
+);
+
 CREATE TABLE IF NOT EXISTS ride_zones (
   workout_id TEXT NOT NULL,
   ftp        REAL NOT NULL,

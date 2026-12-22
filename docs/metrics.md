@@ -30,7 +30,16 @@ Weeks run Monday to Sunday in local time. Weeks with no training appear as zeros
 | `vo2_session` | 1 if `vo2_s` is at least 8 minutes. A 4×4 at 107–114% of FTP gives about 14 minutes |
 | `rides`, `ride_min` | Rides of 20 minutes or more, and their minutes |
 | `vo2_sessions`, `vo2_min` | Weekly sums of the above |
-| `z2_min` | Ride `z2_s` plus the zone 2 time of heart rate recordings (below), in minutes |
+| `ride_z2_min`, `ride_z2_pwr_min` | Ride minutes in zone 2 by heart rate, and by power (56–75% of FTP) for comparison |
+| `ride_hard_min` | Ride minutes at 75% of max heart rate or more (zone 3 and up) |
+| `ride_kj` | Work on rides, kJ |
+| `ride_ef` | Median over the week's rides of normalized power ÷ mean heart rate, both after the first 10 minutes, for rides of 30 minutes or more with heart rate on 80% of that time |
+| `ride_hr_band` | Median over the week's rides of each ride's median heart rate while its preceding 2-minute average power was 150–175 W (rides with at least 5 minutes of that) |
+| `ride_drift` | Median over the week's rides of (power ÷ heart rate in the first half) ÷ (the same in the second half) − 1, in %, on the part after the first 10 minutes of rides of 30 minutes or more |
+| `ftp_used` | The FTP the week's rides were zoned with (your FTP setting, else Peloton's) |
+| `est_ftp` | 95% of the best 20-minute power over this week and the 5 before it |
+| `ftp_stale` | 1 when `ftp_used` is more than 10% above `est_ftp` |
+| `z2_min` | Zone 2 minutes by heart rate (65–75% of max) on rides plus heart rate recordings. Until a max heart rate is set, rides count zone 2 by power (`z2_s`) |
 | `best_180s_w`, `best_1200s_w` | Best 3-minute and 20-minute average power that week |
 
 ### Heart rate recordings (`cardio/hr_sessions.csv`)
@@ -81,5 +90,5 @@ Each night is the day's longest `long_sleep` period from Oura (naps and short re
 
 | Column | Definition |
 |---|---|
-| `minimum_week` | At least 2 strength sessions and 1 VO2 session |
-| `full_week` | At least 3 strength sessions, 2 rides, and 1 VO2 session |
+| `minimum_week` | The week plan's lifts and rides were done: strength sessions ≥ lift days planned, rides ≥ ride days planned (settings `weekplan`; the app's default plan until one is saved) |
+| `full_week` | `minimum_week`, and ride time ≥ ride days × planned ride length |

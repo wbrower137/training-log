@@ -1598,9 +1598,9 @@ function renderDashPage() {
   for (const r of [...done].reverse()) { if (r.minimum_week) streak++; else break; }
   const o = sec('Overview');
   o.append(el('div', {class: 'tiles'},
-    tile(done.filter((r) => r.minimum_week).length + ' / ' + done.length, '', 'Weeks meeting the minimum (2 lifts + 1 VO2 ride)'),
-    tile(done.filter((r) => r.full_week).length, 'weeks', 'Full weeks (3 lifts, 2 rides, 1 VO2)'),
-    tile(streak, 'weeks', 'Current run of minimum weeks'),
+    tile(done.filter((r) => r.minimum_week).length + ' / ' + done.length, '', 'Weeks with the planned lifts and rides'),
+    tile(done.filter((r) => r.full_week).length, 'weeks', 'Full weeks: planned ride time too'),
+    tile(streak, 'weeks', 'Current run of weeks with the planned lifts and rides'),
     tile(done.filter((r) => !painSets(r)).length + ' / ' + done.length, '', 'Weeks with no pain logged')));
   o.append(weekChart(rows, (r) => (r.strength_sessions || 0) + (r.rides || 0) + (r.hr_sessions || 0), {title: 'Sessions', unit: 'per week', bars: true, extra: (r) => ' · ' + (r.strength_sessions || 0) + ' lift, ' + (r.rides || 0) + ' ride, ' + (r.hr_sessions || 0) + ' recorded'}));
 
@@ -1628,22 +1628,23 @@ function renderDashPage() {
 
   // Cycling
   const cy = sec('Cycling');
-  const b20 = done.map((r) => r.best_1200s_w).filter((v) => v != null);
+  const lastC = (k) => [...done].reverse().find((r) => r[k] != null);
+  const ef = lastC('ride_ef'), band = lastC('ride_hr_band'), est = lastC('est_ftp');
   cy.append(el('div', {class: 'tiles'},
-    tile(per('rides'), 'per week', 'Rides (20 min or longer)'),
-    tile(per('ride_min'), 'min/wk', 'Ride time'),
-    tile(per('vo2_sessions'), 'per week', 'VO2 sessions (8+ min above 106% FTP)'),
-    tile(b20.length ? r1(Math.max(...b20)) : '—', 'W', 'Best 20-minute power in range')));
-  cy.append(weekChart(rows, (r) => r.ride_min || 0, {title: 'Ride time', unit: 'min', bars: true, extra: (r) => ' · ' + (r.rides || 0) + ' rides, ' + (r.vo2_min || 0) + ' VO2 min'}));
-  cy.append(weekChart(rows, (r) => r.z2_min || 0, {title: 'Zone 2 time', unit: 'min', bars: true, target: 150, note: 'Zone 2 by power uses the FTP set on Peloton; a stale, too-high FTP counts harder riding as zone 2. Dashed line: 150 min a week.', extra: (r) => (r.hr_z2_min ? ' · ' + r.hr_z2_min + ' from heart rate recordings' : '')}));
+    tile(per('ride_min'), 'min/wk', 'Ride time (' + per('rides') + ' rides a week)'),
+    tile(per('z2_min'), 'min/wk', 'Zone 2 by heart rate'),
+    tile(ef ? ef.ride_ef.toFixed(2) : '—', 'W/bpm', 'Efficiency, latest week'),
+    tile(est ? String(est.est_ftp) : '—', 'W', 'Estimated FTP' + (est && est.ftp_used ? ' (in use: ' + Math.round(est.ftp_used) + ')' : ''))));
+  if (est && est.ftp_stale) cy.append(el('div', {class: 'tile soon'}, el('span', {}, el('b', {text: 'FTP looks stale. '}), 'Zones are set from ' + Math.round(est.ftp_used) + ' W, more than 10% above the ' + est.est_ftp + ' W your best 20 minutes of the last 6 weeks suggests. Power-zone classes will feel harder than their zones say. Retest, or set FTP in More › Settings.')));
+  cy.append(weekChart(rows, (r) => r.ride_min || 0, {title: 'Ride time', unit: 'min', bars: true, extra: (r) => ' · ' + (r.rides || 0) + ' rides · ' + (r.ride_kj || 0) + ' kJ'}));
+  cy.append(weekChart(rows, (r) => r.z2_min || 0, {title: 'Zone 2 time (heart rate)', unit: 'min', bars: true, target: 150, note: 'Minutes at 65–75% of max heart rate, on rides and Cardio recordings (by power until a max heart rate is set). Dashed line: 150 min a week.', extra: (r) => ' · by power it would be ' + (r.ride_z2_pwr_min || 0) + (r.hr_z2_min ? ' · ' + r.hr_z2_min + ' from recordings' : '')}));
+  cy.append(weekChart(rows, (r) => r.ride_hard_min || 0, {title: 'Hard riding (HR zone 3 and up)', unit: 'min', bars: true, extra: (r) => ' · VO2 by power ' + (r.vo2_min || 0) + ' min'}));
+  cy.append(weekChart(rows, (r) => r.ride_ef, {title: 'Efficiency', unit: 'W/bpm', h: 96, dp: 2, note: 'Normalized power ÷ heart rate after the first 10 minutes of rides 30 min or longer; weekly median. Rises as aerobic fitness returns.'}));
+  cy.append(weekChart(rows, (r) => r.ride_hr_band, {title: 'Heart rate at 150–175 W', unit: 'bpm', h: 96, dp: 0, note: 'Median heart rate while the 2-minute power is 150–175 W (5 min or more of it on a ride). Falls as fitness returns.'}));
+  cy.append(weekChart(rows, (r) => r.ride_drift, {title: 'Heart-rate drift', unit: '%', h: 96, dp: 1, note: 'How much power per heartbeat fell from the first half of a ride to the second (after 10 minutes); weekly median. Under about 5% on a steady ride means the aerobic base held. Interval classes run higher.'}));
+  cy.append(weekChart(rows, (r) => r.est_ftp, {title: 'Estimated FTP', unit: 'W', h: 96, dp: 0, note: '95% of the best 20-minute power in the last 6 weeks.', extra: (r) => (r.ftp_used ? ' · in use ' + Math.round(r.ftp_used) : '')}));
   cy.append(weekChart(rows, (r) => r.best_1200s_w, {title: 'Best 20-minute power', unit: 'W', h: 96}));
-  cy.append(soon('Planned for cycling', [
-    ['Efficiency', 'normalized power ÷ heart rate on steady rides'],
-    ['Heart rate at 150–175 W', 'the same power, how hard the heart works'],
-    ['Heart-rate drift', 'aerobic decoupling, first half vs second half of a ride'],
-    ['Estimated FTP', 'from the best 20-minute power, flagged when Peloton’s setting is stale'],
-    ['Heart-rate zones on rides', 'time in each zone from the ride’s heart rate'],
-    ['Training load', 'weekly load and its 4-week trend']]));
+  cy.append(el('p', {class: 'meta', text: 'Tap a ride in More › History for its power and heart rate over time.'}));
 
   // Heart rate recordings
   const hr = sec('Heart rate recordings');
@@ -1903,7 +1904,7 @@ function renderHistoryPage() {
     main.append(sec);
   }
   main.append(el('div', {class: 'tools'}, el('button', {type: 'button', text: 'Show ' + 8 + ' more weeks', onclick: () => { histWeeks += 8; render(); }})));
-  main.append(el('p', {class: 'meta', text: 'Minimum week: 2 strength sessions and 1 VO2 ride. Full week: 3 strength, 2 rides, 1 VO2. Definitions are in docs/metrics.md.'}));
+  main.append(el('p', {class: 'meta', text: 'Weeks are judged against your week plan (More › Week plan): its lifts and rides, then its ride time. Definitions are in docs/metrics.md.'}));
 }
 
 // ---- Settings ----

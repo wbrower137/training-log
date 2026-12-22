@@ -140,8 +140,8 @@ try {
   d.querySelector('.tabs [data-v=trends]').click();
   await sleep(800);
   for (const h of ['Overview', 'Strength', 'Cycling', 'Heart rate recordings', 'Body']) assert.ok([...d.querySelectorAll('.dsec h2')].some((x) => x.textContent === h), 'dashboard section ' + h);
-  assert.match(d.querySelector('main').textContent, /Weeks meeting the minimum/);
-  assert.match(d.querySelector('main').textContent, /Planned for cycling/);
+  assert.match(d.querySelector('main').textContent, /Weeks with the planned lifts and rides/);
+  assert.match(d.querySelector('main').textContent, /Heart rate at 150–175 W/);
   const cyc = [...d.querySelectorAll('.dsec')].find((x) => x.querySelector('h2').textContent === 'Cycling');
   assert.ok(cyc.classList.contains('collapsed'), 'sections start collapsed except Overview');
   cyc.querySelector('.dhead').click();

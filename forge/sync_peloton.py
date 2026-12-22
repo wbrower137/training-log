@@ -160,6 +160,7 @@ def store_workout(conn, w, graph):
         conn.execute(f"INSERT OR REPLACE INTO peloton_workouts ({cols}) VALUES ({marks})", tuple(row.values()))
         conn.execute("DELETE FROM peloton_samples WHERE workout_id = ?", (w["id"],))
         conn.execute("DELETE FROM ride_zones WHERE workout_id = ?", (w["id"],))
+        conn.execute("DELETE FROM ride_hr WHERE workout_id = ?", (w["id"],))
         conn.executemany(
             "INSERT INTO peloton_samples (workout_id, t, power, cadence, resistance, speed, heart_rate, segment) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -185,7 +186,7 @@ def not_peloton(w):
 
 def skip(conn, wid, reason):
     with db.write_lock:
-        for t in ("peloton_samples", "ride_zones"):
+        for t in ("peloton_samples", "ride_zones", "ride_hr"):
             conn.execute(f"DELETE FROM {t} WHERE workout_id = ?", (wid,))
         conn.execute("DELETE FROM peloton_raw WHERE workout_id = ?", (wid,))
         conn.execute("DELETE FROM peloton_workouts WHERE id = ?", (wid,))

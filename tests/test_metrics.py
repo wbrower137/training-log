@@ -54,6 +54,8 @@ class MetricsTests(unittest.TestCase):
         # The same day also logged in Fitbod and imported: counted once.
         server.save_session(self.conn, "fitbod-x", {"date": "2026-12-08", "session": "Fitbod", "source": "fitbod",
                                                      "updatedAt": "2026-12-08T13:00:00Z", "sets": [{"ex": "squat", "n": 1, "w": 95, "reps": 8}]})
+        # The week is judged against the week plan: here 2 lift days and 1 ride day of 90 minutes.
+        server.put_setting(self.conn, "weekplan", {"days": ["A", "Z2", "B", "Rest", "Rest", "Rest", "Rest"], "rideMin": 90})
         rows = metrics.weekly(self.conn, "2026-12-20")
         wk = rows[0]
         self.assertEqual(wk["week"], "2026-12-07")
@@ -61,8 +63,31 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual((wk["sets_legs"], wk["sets_arms"]), (4, 2))
         self.assertEqual(wk["e1rm_squat"], 120.3)   # 95 x 8; the 12-rep set is past the 10-rep cap
         self.assertEqual(wk["pain_low_back"], 2)
-        self.assertEqual((wk["rides"], wk["vo2_sessions"], wk["minimum_week"], wk["full_week"]), (1, 1, 1, 0))
+        self.assertEqual((wk["rides"], wk["vo2_sessions"], wk["minimum_week"], wk["full_week"]), (1, 1, 1, 0))  # ride under 90 min
+        server.put_setting(self.conn, "weekplan", {"days": ["A", "Z2", "B", "Full", "Rest", "Rest", "Rest"], "rideMin": 45})
+        self.assertEqual(metrics.weekly(self.conn, "2026-12-20")[0]["minimum_week"], 0)   # 3 lifts planned, 2 done
         self.assertEqual([r["week"] for r in rows], ["2026-12-07", "2026-12-14"])  # empty week filled in
+
+    def test_ride_heart_rate_measures(self):
+        # 40 minutes steady at 160 W; heart rate 118 for the first half, 122 for the second (some drift).
+        n = 2400
+        samples = [(t, 160.0, 118.0 if t < 1500 else 122.0) for t in range(n)]
+        m = metrics.ride_hr(samples, 168, n)
+        self.assertEqual(m["hr_z2_s"], n)          # 110-125 bpm is zone 2 at max 168
+        self.assertEqual(m["hr_hard_s"], 0)
+        self.assertEqual(m["hr_band"], 118.0)     # median while the 2-minute power sits in 150-175 W
+        self.assertAlmostEqual(m["ef"], 160 / ((900 * 118 + 900 * 122) / 1800), places=2)
+        self.assertGreater(m["drift"], 0)
+        self.assertIsNone(metrics.ride_hr(samples, 168, 20 * 60)["ef"])   # too short for efficiency
+        self.assertEqual(metrics.ride_hr([(t, 160.0, None) for t in range(n)], 168, n)["hr_band"], None)
+
+    def test_estimated_ftp_and_stale_flag(self):
+        ride(self.conn, "r1", "2026-12-09", 267, [200.0] * 1800)
+        wk = metrics.weekly(self.conn, "2026-12-13")[0]
+        self.assertEqual((wk["best_1200s_w"], wk["est_ftp"], wk["ftp_used"], wk["ftp_stale"]), (200.0, 190, 267, 1))
+        server.put_setting(self.conn, "ftp", 200)
+        wk = metrics.weekly(self.conn, "2026-12-13")[0]
+        self.assertEqual((wk["ftp_used"], wk["ftp_stale"]), (200.0, 0))
 
 
 if __name__ == "__main__":
