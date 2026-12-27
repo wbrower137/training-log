@@ -91,7 +91,7 @@ details summary{cursor:pointer;color:var(--muted)}
       <button type="button" id="endSet" disabled>End set now</button>
     </div>
     <div class="scroll"><table id="repTable"></table></div>
-    <p class="note">Times in seconds. Hold is the time at the bottom (squat, RDL) or top (hip thrust). Hip–knee: hip height above the knee at the bottom, in thigh lengths (0 = parallel); Knee: knee angle at the bottom of the RDL; Top: hip angle at the top of the thrust. Lean: trunk angle from vertical at the bottom. °/s: how fast the joint moves on the way up. The set ends by itself 25 s after the last rep. Down and up times run between points 10 % in from each end of the rep, so the stand at the top isn't counted. Loss compares each rep with the fastest of the first three.</p>
+    <p class="note">Times in seconds. Hold is the time at the bottom (squat, RDL) or top (hip thrust). Hip–knee: hip height above the knee at the bottom, in thigh lengths (0 = parallel); Knee: knee angle at the bottom of the RDL; Top: hip angle at the top of the thrust. Lean: trunk angle from vertical at the bottom. Speed on the way up: squats in % of your trunk length per second (hip rising), RDLs in °/s (trunk coming upright), hip thrusts in °/s (hip opening). Range is in the same units. A dash means the leg wasn’t in view, so that number wasn’t measured. The set ends by itself 25 s after the last rep. Down and up times run between points 10–15 % in from each end of the rep, so the stand at the top isn’t counted. Loss compares each rep with the fastest of the first three.</p>
   </section>
 
   <section class="card ask" id="askCard" hidden>
@@ -111,7 +111,7 @@ details summary{cursor:pointer;color:var(--muted)}
 
   <details class="card">
     <summary>What this measures, and what it can't</summary>
-    <p class="note">Squat follows the knee angle, the RDL the hip angle, the hip thrust the hip angle with the bottom as the resting position. A rep must move the joint at least 40° (squat), 35° (RDL) or 30° (hip thrust). One camera sees the trunk as a line from shoulder to hip, so “lean” is the trunk's angle from vertical. It has no view of the curve of the lower back and cannot tell whether it rounds.</p>
+    <p class="note">Squats are counted from how far the hip drops (as a share of your trunk length, shoulder to hip), RDLs from how far the trunk leans, hip thrusts from the hip angle with the bottom as the resting position. Squats and RDLs need only shoulders and hips in view, which the tracker almost always sees; knee angles and squat depth are shown only when the knee and ankle are in the picture and not hidden. A rep must drop the hip 25 % of a trunk length (squat, with at least 15° of lean, so stepping about doesn’t count), lean 25° (RDL) or move the hip 30° (hip thrust), and each half must take between 0.25 and 6 s. One camera sees the trunk as a line from shoulder to hip, so “lean” is the trunk's angle from vertical. It has no view of the curve of the lower back and cannot tell whether it rounds.</p>
     <p class="note">“Hip vs knee” at the bottom of a squat is the hip's height above the knee in thigh lengths: 0 is parallel, below 0 is below parallel.</p>
   </details>
 </main>
@@ -267,6 +267,7 @@ function loop() {
 
 // ---------- each frame ----------
 function onFrame(t, lm, aspect) {
+  st.aspect = aspect;
   const r = st.counter.push(t, lm, aspect);
   const m = r.m && r.m.ok ? r.m : null;
   draw(lm, r);
@@ -280,12 +281,14 @@ function onFrame(t, lm, aspect) {
   if (st.set && t - st.set.lastRepT > AUTO_END_MS) endSet();
 
   const ex = CamReps.EXERCISES[st.ex];
+  const sig = r.angle == null ? '–' : st.ex === 'squat' ? 'Hip drop ' + fmt(-r.angle, 0) + '%' : st.ex === 'rdl' ? 'Lean ' + fmt(-r.angle, 0) + '°' : 'Hip ' + fmt(r.angle, 0) + '°';
   $('live').innerHTML = m
-    ? `${esc(ex.signal === 'knee' ? 'Knee' : 'Hip')} ${fmt(r.angle, 0)}°<br>Lean ${fmt(m.torso, 0)}°<br>${m.side ? 'Right' : 'Left'} side · ${fmt(st.fps, 0)} fps${st.delegate === 'CPU' ? ' CPU' : ''}`
+    ? `${sig}<br>${st.ex === 'rdl' ? '' : 'Lean ' + fmt(m.torso, 0) + '°<br>'}${m.side ? 'Right' : 'Left'} side · ${fmt(st.fps, 0)} fps${st.delegate === 'CPU' ? ' CPU' : ''}`
     : `No body · ${fmt(st.fps, 0)} fps`;
   const msg = !st.landmarker ? null
-    : r.state === 'lost' ? 'Can’t see the whole body side-on. Step back or turn the phone.'
+    : r.state === 'lost' ? (ex.needsLeg && m ? 'Can’t see the knee. Move the phone so the legs are in the picture.' : 'Can’t see the body side-on. Step back or turn the phone.')
     : r.state === 'init' ? 'Hold still at the start position…'
+    : m && !m.legOk && st.ex === 'squat' ? 'Feet aren’t in the picture: reps count, but depth isn’t measured. Tilt the phone down or move it back.'
     : !st.set ? 'Ready. Reps count from the first one.' : null;
   $('banner').hidden = !msg && !st.loading;
   if (msg) $('banner').textContent = msg;
@@ -305,7 +308,7 @@ function onRep(rep, t) {
     st.set = {
       id: Date.now().toString(36), ex: st.ex, date: new Date().toISOString(), model: st.model, delegate: st.delegate,
       weight: $('weight').value ? +$('weight').value : null, reps: [], trace: st.idleTrace.slice(), lastRepT: t, rir: null,
-      side: st.counter.side,
+      side: st.counter.side, aspect: +(st.aspect || 0).toFixed(4),
     };
     st.idleTrace = [];
     $('endSet').disabled = false; $('askCard').hidden = true; renderChips();
@@ -362,9 +365,10 @@ function renderReps() {
   $('setTitle').textContent = 'This set · ' + ex.name + (s && s.weight ? ' · ' + s.weight + ' lb' : '');
   const reps = s ? s.reps : [];
   const depthHead = s && s.ex === 'squat' ? 'Hip–knee' : s && s.ex === 'rdl' ? 'Knee' : 'Top';
-  const depth = (r) => (s.ex === 'squat' ? fmt(r.hipOverKnee, 2) : s.ex === 'rdl' ? fmt(r.kneeAtFar, 0) + '°' : fmt(r.farAngle, 0) + '°');
-  $('repTable').innerHTML = `<tr><th>#</th><th>°/s</th><th>Loss</th><th>Up</th><th>Down</th><th>Hold</th><th>${depthHead}</th><th>Lean</th><th>Range</th></tr>` +
-    reps.map((r) => `<tr><td>${r.n}</td><td>${fmt(r.speed, 0)}</td><td>${r.loss == null ? '–' : r.loss + '%'}</td><td>${fmt(r.lift)}</td><td>${fmt(r.lower)}</td><td>${fmt(r.pause)}</td><td>${depth(r)}</td><td>${fmt(r.torsoAtFar, 0)}°</td><td>${fmt(r.range, 0)}°</td></tr>`).join('');
+  const unit = ex.unit, rangeU = s && s.ex === 'squat' ? '%' : '°';
+  const depth = (r) => (s.ex === 'squat' ? fmt(r.hipOverKnee, 2) : s.ex === 'rdl' ? (r.kneeAtFar == null ? '–' : fmt(r.kneeAtFar, 0) + '°') : fmt(r.farAngle, 0) + '°');
+  $('repTable').innerHTML = `<tr><th>#</th><th>${unit}</th><th>Loss</th><th>Up</th><th>Down</th><th>Hold</th><th>${depthHead}</th><th>Lean</th><th>Range</th></tr>` +
+    reps.map((r) => `<tr><td>${r.n}</td><td>${fmt(r.speed, 0)}</td><td>${r.loss == null ? '–' : r.loss + '%'}</td><td>${fmt(r.lift)}</td><td>${fmt(r.lower)}</td><td>${fmt(r.pause)}</td><td>${depth(r)}</td><td>${fmt(r.torsoAtFar, 0)}°</td><td>${fmt(r.range, 0)}${rangeU}</td></tr>`).join('');
 }
 
 function renderSets() {
@@ -380,12 +384,12 @@ function renderSets() {
       }).join('')
     : '';
   $('setNote').textContent = rows.length
-    ? 'Loss is the last rep’s; Left is what you entered. First and last are the first and last rep’s speed in °/s; up and down are mean times in seconds. Kept on this phone only. “Share data” sends a file with every set, its reps and the joint positions frame by frame, so the counting can be re-run and checked.'
+    ? 'Loss is the last rep’s; Left is what you entered. First and last are the first and last rep’s speed (squats %/s, others °/s); up and down are mean times in seconds. Kept on this phone only. “Share data” sends a file with every set, its reps and the joint positions frame by frame, so the counting can be re-run and checked.'
     : 'No sets yet.';
 }
 
 async function shareData() {
-  const blob = new Blob([JSON.stringify({kind: 'gymlog-camtest', version: 1, exported: new Date().toISOString(),
+  const blob = new Blob([JSON.stringify({kind: 'gymlog-camtest', version: 2, exported: new Date().toISOString(),
     trace_columns: ['t_ms', 'knee', 'hip', 'torso', 'hip_over_knee', 'landmarks: L/R shoulder, hip, knee, ankle as x,y (×1000), visibility (×100)'],
     sets: st.sets})], {type: 'application/json'});
   const name = 'camtest-' + new Date().toISOString().slice(0, 10) + '.json';

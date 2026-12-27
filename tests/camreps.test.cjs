@@ -45,7 +45,7 @@ function play(ex, path, reps, {fps = 30, rest = 1, noise = 0, seed = 1, endRest 
 }
 
 const squat = (f) => [178 - 88 * f, 175 - 85 * f];   // knee 178→90, hip 175→90
-const rdl = (f) => [170 - 10 * f, 178 - 83 * f];      // knees soft, hip 178→95
+const rdl = (f) => [170 - 10 * f, 178 - 83 * f];      // knees soft, hip 178→95 (RDLs follow trunk lean)
 const thrust = (f) => [90, 100 + 78 * f];             // far end = hips up at 178 (rest is the bottom)
 
 test('angle helper', () => {
@@ -63,12 +63,14 @@ test('squat: five reps counted with the right timing', () => {
   const {reps} = play('squat', squat, Array(5).fill({down: 3, hold: 0.5, up: 1}));
   assert.strictEqual(reps.length, 5);
   for (const r of reps) {
-    // 10 %–90 % of a cosine-eased move is 0.59 of its duration: 1.77 s of the 3 s lowering
-    assert.ok(Math.abs(r.lower - 1.77) < 0.2, 'lower ' + r.lower);
-    assert.ok(Math.abs(r.lift - 0.59) < 0.15, 'lift ' + r.lift);
-    assert.ok(r.pause > 0.4 && r.pause < 1.5, 'pause ' + r.pause);
-    assert.ok(Math.abs(r.range - 88) < 6, 'range ' + r.range);
-    assert.ok(Math.abs(r.kneeAtFar - 90) < 4);
+    // Squats follow hip height, which in this body moves non-linearly with the eased knee
+    // angle, so the timed part of each phase is a little under the full 3 s and 1 s.
+    assert.ok(r.lower > 0.9 && r.lower < 2.2, 'lower ' + r.lower);
+    assert.ok(r.lift > 0.3 && r.lift < 0.8, 'lift ' + r.lift);
+    assert.ok(r.pause > 0.4 && r.pause < 2, 'pause ' + r.pause);
+    assert.ok(r.range > 25, 'range ' + r.range);
+    assert.ok(Math.abs(r.kneeAtFar - 90) < 4, 'knee ' + r.kneeAtFar);
+    assert.ok(r.torsoAtFar > 15, 'lean ' + r.torsoAtFar);
   }
 });
 
@@ -135,4 +137,33 @@ test('summary', () => {
   assert.strictEqual(s.reps, 2);
   assert.ok(s.lastLoss > 30);
   assert.strictEqual(C.summary([]), null);
+});
+
+test('squat: feet out of the picture still counts, but reports no knee angle or depth', () => {
+  const c = C.counter('squat'); let t = 0, n = 0, last = null;
+  const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * u);
+  const push = (k, h) => {
+    const lm = body(k, h);
+    lm[28] = {x: lm[28].x, y: 1.12, visibility: 0.1};      // ankle below the frame, as in the first gym test
+    const r = c.push(t, lm, 1); t += 33; if (r.rep) { n++; last = r.rep; }
+  };
+  for (let i = 0; i < 30; i++) push(178, 175);
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i <= 60; i++) { const f = ease(i / 60); push(178 - 88 * f, 175 - 85 * f); }
+    for (let i = 0; i <= 30; i++) { const f = 1 - ease(i / 30); push(178 - 88 * f, 175 - 85 * f); }
+    for (let i = 0; i < 25; i++) push(178, 175);
+  }
+  assert.strictEqual(n, 3);
+  assert.strictEqual(last.kneeAtFar, null);
+  assert.strictEqual(last.hipOverKnee, null);
+});
+
+test('squat: stepping about upright is not a rep', () => {
+  const c = C.counter('squat'); let t = 0, n = 0;
+  // hips drop and rise (stepping towards the phone) with the trunk upright
+  const push = (dy) => { const lm = body(178, 178); for (const i of [12, 24, 26]) lm[i] = {...lm[i], y: lm[i].y + dy};
+    const r = c.push(t, lm, 1); t += 33; if (r.rep) n++; };
+  for (let i = 0; i < 30; i++) push(0);
+  for (let k = 0; k < 3; k++) { for (let i = 0; i < 30; i++) push(0.004 * i); for (let i = 30; i >= 0; i--) push(0.004 * i); for (let i = 0; i < 20; i++) push(0); }
+  assert.strictEqual(n, 0);
 });
