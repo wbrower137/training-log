@@ -12,6 +12,7 @@
    them well enough in this gym to be worth building into the app? Same look as the app. */
 :root{color-scheme:light dark;--bg:light-dark(#eef0ed,#121517);--card:light-dark(#fff,#1b2024);--ink:light-dark(#1c2023,#e8ebec);--muted:light-dark(#5b646a,#98a2a8);--line:light-dark(#d4d9d5,#2b3338);--red:light-dark(#c4362c,#e3594d);--green:light-dark(#2c8550,#4fb47a);--chip:light-dark(#e7eaeb,#262d32)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;background:var(--chip);min-height:44px;padding:0 14px;touch-action:manipulation}
@@ -47,31 +48,41 @@ th:first-child,td:first-child{text-align:left}
 .ask{border:2px solid var(--red)}
 .err{color:var(--red);font-weight:600}
 details summary{cursor:pointer;color:var(--muted)}
+select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+.pstat{font:700 26px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;padding:14px;border-radius:12px;background:var(--chip);text-align:center}
+.pstat.good{background:var(--green);color:#fff}.pstat.bad{background:var(--red);color:#fff}
+.plist{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:16px}
+.plist span::before{content:'';display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:8px;background:var(--red);vertical-align:-1px}
+.plist span.ok::before{background:var(--green)}
+.plist span em{color:var(--muted);font-style:normal;font-size:14px}
 </style>
 </head>
 <body>
 <header><a href="./">‹ Gym log</a><h1>Camera test</h1></header>
 <main>
   <section class="card">
+    <div class="lbl">Mode</div>
+    <div class="chips" id="modeChips">
+      <button type="button" data-mode="place" aria-pressed="true">Placement</button>
+      <button type="button" data-mode="count" aria-pressed="false">Count reps</button>
+    </div>
     <div class="lbl">Exercise</div>
     <div class="chips" id="exChips"></div>
+    <select id="placeEx" hidden></select>
     <div class="lbl">Camera</div>
-    <div class="chips" id="camChips">
-      <button type="button" data-cam="environment" aria-pressed="true">Back</button>
-      <button type="button" data-cam="user" aria-pressed="false">Front</button>
-    </div>
+    <div class="chips" id="camChips"></div>
     <div class="lbl">Tracking model</div>
     <div class="chips" id="modelChips">
       <button type="button" data-model="lite" aria-pressed="false">Lite</button>
       <button type="button" data-model="full" aria-pressed="true">Full</button>
       <button type="button" data-model="heavy" aria-pressed="false">Heavy</button>
     </div>
-    <div class="row">
+    <div class="row" id="countOpts">
       <label class="row">Weight <input type="number" id="weight" inputmode="decimal" step="2.5" min="0" placeholder="lb"></label>
       <label class="row"><input type="checkbox" id="speak" checked> Say the count</label>
     </div>
-    <button type="button" class="go" id="startCam">Start camera</button>
-    <p class="note">Phone side-on, 2–3 m away, whole body in the picture, ideally at hip height. Video stays on the phone: the tracker runs in this page and only the joint positions are kept.</p>
+    <div class="row" style="flex-wrap:nowrap"><button type="button" class="go" id="startCam" style="flex:1">Start camera</button><button type="button" id="stopCam" hidden style="min-height:54px">Camera off</button></div>
+    <p class="note">Where the phone goes depends on the lift: Placement mode shows it and checks it. Video stays on the phone: the tracker runs in this page and only the joint positions are kept.</p>
     <p class="note err" id="err" hidden></p>
   </section>
 
@@ -84,6 +95,13 @@ details summary{cursor:pointer;color:var(--muted)}
     </div>
     <div class="banner" id="banner">Loading the tracker…</div>
   </div>
+
+  <section class="card" id="placeCard" hidden>
+    <div class="pstat" id="pStat">Waiting for the camera</div>
+    <div class="plist" id="pList"></div>
+    <p class="note" id="pTip"></p>
+    <p class="note">Nothing is recorded in this mode. Each joint goes green once the tracker has seen it clearly, inside the picture, for most of the last second; the view check compares how far apart your two shoulders look with your trunk length. Try it at the start position and the far end of the lift: plates, the bench and the rack can hide joints at one end only.</p>
+  </section>
 
   <section class="card" id="setCard" hidden>
     <div class="row" style="justify-content:space-between">
@@ -133,12 +151,51 @@ const PREROLL_MS = 5000;     // trace kept from before the first rep
 const KEEP_SETS = 40;
 const STORE = 'gymlog-camtest';
 
+// Where to put the phone for each lift, and which joints must be seen. view: side = side-on
+// to the camera, front = facing it (or back to it), oblique = turned about 45° between the two.
+// need: joints on the near side for side views, both sides for front and oblique views.
+const JOINTS = {nose: [0, 0], ear: [7, 8], shoulder: [11, 12], elbow: [13, 14], wrist: [15, 16], hip: [23, 24], knee: [25, 26], ankle: [27, 28], heel: [29, 30], toes: [31, 32]};
+const LEGS = ['shoulder', 'hip', 'knee', 'ankle'];
+const PLACE = [
+  ['Lower body', [
+    ['squat', 'Back squat', 'side', [...LEGS, 'heel'], 'Side-on, phone at hip height, 3 m away, feet in the picture. Shows depth, lean and the timing.'],
+    ['speedsquat', 'Speed squat to the bench', 'side', [...LEGS], 'As the back squat; the bench behind you must not hide the hip.'],
+    ['rdl', 'Romanian deadlift', 'oblique', [...LEGS, 'wrist'], 'Turned about 30–45° from side-on, so the near plate doesn’t hide the shin. Phone at knee to hip height.'],
+    ['hipthrust', 'Barbell hip thrust', 'oblique', ['shoulder', 'hip', 'knee'], 'From in front of your feet, a little to one side, phone low (box height). Side-on, the plate hides the hip.'],
+    ['dbhipthrust', 'Dumbbell hip thrust', 'side', ['shoulder', 'hip', 'knee', 'ankle'], 'Side-on, phone at box height. The dumbbell is small enough that the hip stays in view.'],
+    ['stepup', 'Step-ups onto the box', 'front', ['hip', 'knee', 'ankle'], 'Facing the camera, phone at knee to hip height, 3 m away: shows whether the knee drifts in over the foot. Side-on shows drive and lean instead.'],
+    ['faststepup', 'Fast step-up', 'front', ['hip', 'knee', 'ankle'], 'As the step-up.'],
+    ['calf', 'Standing calf raise', 'side', ['knee', 'ankle', 'heel', 'toes'], 'Side-on, phone on the floor or low, close enough that the foot is large in the picture.'],
+  ]],
+  ['Upper body', [
+    ['bench', 'Bench press', 'side', ['shoulder', 'elbow', 'wrist', 'hip'], 'Side-on at bench height, outside the rack uprights so they don’t cover the arm.'],
+    ['pullup', 'Pull-ups', 'front', ['nose', 'shoulder', 'elbow', 'wrist', 'hip'], 'Facing the camera (or back to it), phone low and tilted up, 3 m away, the bar in the picture. Shows full hang, chin height and left/right evenness.'],
+    ['chinup', 'Chin-ups', 'front', ['nose', 'shoulder', 'elbow', 'wrist', 'hip'], 'As pull-ups.'],
+    ['chestrow', 'Chest-supported dumbbell row', 'side', ['shoulder', 'elbow', 'wrist', 'hip'], 'Side-on at bench height; the far arm will be hidden, which is fine for one side.'],
+    ['landminepress', 'Landmine press', 'oblique', ['shoulder', 'elbow', 'wrist', 'hip'], 'From the pressing side, turned about 45°, so the bar doesn’t cover the arm.'],
+    ['cgpushup', 'Close-grip push-ups', 'side', ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'], 'Side-on, phone on the floor, 2–3 m away. Shows the body line (sagging or piking hips) and depth.'],
+    ['plyopush', 'Explosive incline push-up', 'side', ['shoulder', 'elbow', 'wrist', 'hip', 'ankle'], 'Side-on, phone at the height of the hands.'],
+    ['backext', 'Back extension', 'side', ['shoulder', 'hip', 'knee'], 'Side-on at hip height.'],
+  ]],
+  ['Arms and holds', [
+    ['curl', 'Dumbbell curl', 'side', ['shoulder', 'elbow', 'wrist', 'hip'], 'Side-on: shows the elbow drifting forward and the body swinging.'],
+    ['hammer', 'Hammer curl', 'side', ['shoulder', 'elbow', 'wrist', 'hip'], 'As the curl.'],
+    ['skull', 'Dumbbell skullcrusher', 'side', ['shoulder', 'elbow', 'wrist'], 'Side-on at bench height: shows whether the upper arm stays still.'],
+    ['reardelt', 'Rear-delt raise', 'front', ['shoulder', 'elbow', 'wrist'], 'Facing the camera: shows the arms rising evenly.'],
+    ['hang', 'Dead hang', 'front', ['shoulder', 'elbow', 'wrist'], 'Little to track; useful only for timing the hold.'],
+  ]],
+];
+const PLACE_BY = Object.fromEntries(PLACE.flatMap(([, list]) => list.map((e) => [e[0], {key: e[0], name: e[1], view: e[2], need: e[3], tip: e[4]}])));
+const VIEW_NAME = {side: 'Side-on', front: 'Facing the camera', oblique: 'Turned about 45°'};
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const fmt = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (+x).toFixed(d));
 
+const pref = (() => { try { return JSON.parse(localStorage.getItem('gymlog-camtest-prefs') || '{}'); } catch { return {}; } })();
 const st = {
-  ex: 'squat', cam: 'environment', model: 'full',
+  ex: 'squat', cam: pref.cam || 'environment', model: pref.model || 'full', mode: pref.mode || 'place', placeEx: pref.placeEx || 'squat', cams: [],
+  place: {hist: [], goodSince: null, said: false},
   stream: null, landmarker: null, mp: null, loading: false, delegate: null,
   counter: null, set: null, idleTrace: [], frames: 0, fpsT: 0, fps: 0,
   sets: load(), askFor: null, wake: null, lastLm: null,
@@ -156,11 +213,40 @@ function save() {
 }
 
 // ---------- controls ----------
+function savePrefs() { try { localStorage.setItem('gymlog-camtest-prefs', JSON.stringify({cam: st.cam, model: st.model, mode: st.mode, placeEx: st.placeEx})); } catch {} }
+const isFront = () => st.cam === 'user' || /front/i.test((st.cams.find((c) => c.deviceId === st.cam) || {}).label || '');
 function renderChips() {
+  const count = st.mode === 'count';
+  for (const b of $('modeChips').children) { b.setAttribute('aria-pressed', b.dataset.mode === st.mode); b.disabled = !!st.set; }
+  $('exChips').hidden = !count; $('placeEx').hidden = count; $('countOpts').hidden = !count;
   $('exChips').innerHTML = Object.entries(CamReps.EXERCISES).map(([k, e]) =>
     `<button type="button" data-ex="${k}" aria-pressed="${k === st.ex}" ${st.set ? 'disabled' : ''}>${esc(e.name)}</button>`).join('');
-  for (const b of $('camChips').children) b.setAttribute('aria-pressed', b.dataset.cam === st.cam);
+  // the phone's cameras by name once permission is given (iPhones list the ultra-wide too)
+  const cams = st.cams.length ? st.cams.map((c, i) => [c.deviceId, c.label || 'Camera ' + (i + 1)])
+    : [['environment', 'Back'], ['user', 'Front']];
+  $('camChips').innerHTML = cams.map(([id, label]) =>
+    `<button type="button" data-cam="${esc(id)}" aria-pressed="${id === st.cam}">${esc(label.replace(/ Camera$/, '').replace(/^Back /, 'Back ').trim())}</button>`).join('');
   for (const b of $('modelChips').children) { b.setAttribute('aria-pressed', b.dataset.model === st.model); b.disabled = !!st.set; }
+  $('placeCard').hidden = count || !st.stream;
+  document.querySelector('.count').hidden = !count;
+  if (!count) $('askCard').hidden = true;
+  $('setCard').hidden = !count || !st.stream;
+  renderTip();
+}
+$('placeEx').innerHTML = PLACE.map(([g, list]) => `<optgroup label="${esc(g)}">` + list.map((e) => `<option value="${e[0]}">${esc(e[1])}</option>`).join('') + '</optgroup>').join('');
+$('placeEx').value = PLACE_BY[st.placeEx] ? st.placeEx : 'squat';
+$('placeEx').addEventListener('change', () => { st.placeEx = $('placeEx').value; st.place = {hist: [], goodSince: null, said: false}; savePrefs(); renderTip(); });
+$('modeChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || st.set) return;
+  st.mode = b.dataset.mode; savePrefs();
+  if (st.mode === 'count') st.counter = CamReps.counter(st.ex);
+  else if (PLACE_BY[st.ex]) { st.placeEx = st.ex; $('placeEx').value = st.ex; }
+  st.place = {hist: [], goodSince: null, said: false};
+  renderChips();
+});
+function renderTip() {
+  const p = PLACE_BY[st.placeEx];
+  $('pTip').innerHTML = p ? `<b>${esc(VIEW_NAME[p.view])}.</b> ${esc(p.tip)}` : '';
 }
 $('exChips').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || st.set) return;
@@ -168,11 +254,22 @@ $('exChips').addEventListener('click', (e) => {
 });
 $('camChips').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || st.set) return;
-  st.cam = b.dataset.cam; renderChips(); if (st.stream) startCamera();
+  st.cam = b.dataset.cam; savePrefs(); renderChips(); if (st.stream) startCamera();
 });
+$('stopCam').addEventListener('click', stopCamera);
+function stopCamera() {
+  if (st.set) endSet();
+  if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
+  st.stream = null; $('video').srcObject = null;
+  $('stage').classList.remove('on');
+  $('stopCam').hidden = true; $('startCam').textContent = 'Start camera';
+  try { st.wake && st.wake.release(); } catch {}
+  st.wake = null;
+  renderChips();
+}
 $('modelChips').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b || st.set) return;
-  st.model = b.dataset.model; renderChips();
+  st.model = b.dataset.model; savePrefs(); renderChips();
   if (st.landmarker) { st.landmarker.close(); st.landmarker = null; loadModel(); }
 });
 $('startCam').addEventListener('click', () => {
@@ -205,21 +302,29 @@ async function startCamera() {
     showErr('The camera needs the https address (forge…ts.net), not a plain http one.'); return;
   }
   if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
+  const byId = st.cam !== 'user' && st.cam !== 'environment';
+  const video = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}};
+  if (byId) video.deviceId = {exact: st.cam}; else video.facingMode = st.cam;
   try {
-    st.stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: {facingMode: st.cam, width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}},
-    });
+    st.stream = await navigator.mediaDevices.getUserMedia({audio: false, video});
   } catch (e) {
+    if (byId && e.name === 'OverconstrainedError') { st.cam = 'environment'; savePrefs(); return startCamera(); }
     showErr(e.name === 'NotAllowedError' ? 'Camera permission was refused. Allow it for this site in Settings › Safari › Camera, then reload.' : 'Camera failed: ' + e.message);
     return;
   }
   const v = $('video');
   v.srcObject = st.stream;
   await v.play().catch(() => {});
+  // names are only given once permission is granted, so list the cameras now
+  try {
+    st.cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId);
+    if (!byId) { const cur = st.stream.getVideoTracks()[0]?.getSettings().deviceId; if (cur && st.cams.some((c) => c.deviceId === cur)) { st.cam = cur; savePrefs(); } }
+  } catch {}
   $('stage').classList.add('on');
-  $('stage').classList.toggle('mirror', st.cam === 'user');
-  $('setCard').hidden = false;
+  $('stage').classList.toggle('mirror', isFront());
   $('startCam').textContent = 'Restart camera';
+  $('stopCam').hidden = false;
+  renderChips();
   try { st.wake = await navigator.wakeLock?.request('screen'); } catch {}
   if (!st.counter) st.counter = CamReps.counter(st.ex);
   if (!st.landmarker) loadModel();
@@ -268,6 +373,7 @@ function loop() {
 // ---------- each frame ----------
 function onFrame(t, lm, aspect) {
   st.aspect = aspect;
+  if (st.mode === 'place') return placeFrame(lm, aspect);
   const r = st.counter.push(t, lm, aspect);
   const m = r.m && r.m.ok ? r.m : null;
   draw(lm, r);
@@ -335,6 +441,74 @@ function endSet() {
   $('askTitle').textContent = s.reps.length + ' reps saved. How many were left in the tank?';
   $('askCard').hidden = false;
   if ($('speak').checked) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('Set saved. ' + s.reps.length + ' reps.')); } catch {} }
+}
+
+// ---------- placement ----------
+const MARGIN = 0.02, VIS_OK = 0.6, HIST = 30;
+function placeFrame(lm, aspect) {
+  const p = PLACE_BY[st.placeEx];
+  const pl = st.place;
+  let items = [];
+  if (lm) {
+    const vis = (i) => lm[i].visibility ?? 1;
+    const inPic = (i) => lm[i].x >= MARGIN && lm[i].x <= 1 - MARGIN && lm[i].y >= MARGIN && lm[i].y <= 1 - MARGIN;
+    const sideScore = (s) => p.need.reduce((a, j) => a + vis(JOINTS[j][s]), 0);
+    const near = sideScore(0) >= sideScore(1) ? 0 : 1;
+    const sides = p.view === 'side' ? [near] : [0, 1];
+    for (const j of p.need) {
+      const idx = j === 'nose' ? [0] : sides.map((s) => JOINTS[j][s]);
+      const why = idx.map((i) => (!inPic(i) ? 'out of picture' : vis(i) < VIS_OK ? 'hidden' : '')).find((x) => x) || '';
+      items.push({k: j, ok: !why, why});
+    }
+    // view: shoulder-to-shoulder distance against trunk length (2-D, so it works lying down too)
+    const P = (i) => [lm[i].x * aspect, lm[i].y];
+    const d = (a, b) => Math.hypot(P(a)[0] - P(b)[0], P(a)[1] - P(b)[1]);
+    const trunk = (d(11, 23) + d(12, 24)) / 2, r = trunk ? d(11, 12) / trunk : NaN;
+    const viewOk = p.view === 'side' ? r < 0.35 : p.view === 'front' ? r > 0.55 : r >= 0.25 && r <= 0.8;
+    const now = r < 0.35 ? 'side-on' : r > 0.55 ? 'facing' : 'turned';
+    items.push({k: 'view', ok: viewOk, why: viewOk ? '' : 'looks ' + now});
+    pl.near = near;
+  } else {
+    items = [...p.need.map((k) => ({k, ok: false, why: 'no body'})), {k: 'view', ok: false, why: ''}];
+  }
+  pl.hist.push(items); if (pl.hist.length > HIST) pl.hist.shift();
+  // steady: each item good in at least 80 % of the last second's frames
+  const steady = items.map((it, n) => ({...it, ok: pl.hist.filter((h) => h[n] && h[n].ok).length >= 0.8 * pl.hist.length && pl.hist.length >= 10}));
+  const all = steady.every((x) => x.ok);
+  const nm = (k) => (k === 'view' ? VIEW_NAME[p.view] : k[0].toUpperCase() + k.slice(1) + (p.view !== 'side' && k !== 'nose' ? 's' : ''));
+  $('pList').innerHTML = steady.map((x) => `<span class="${x.ok ? 'ok' : ''}">${esc(nm(x.k))}${x.ok || !x.why ? '' : ' <em>' + esc(x.why) + '</em>'}</span>`).join('');
+  $('pStat').className = 'pstat ' + (all ? 'good' : 'bad');
+  $('pStat').textContent = all ? 'Placement good' : !lm ? 'No body in the picture' : 'Not yet: ' + steady.filter((x) => !x.ok).map((x) => nm(x.k).toLowerCase()).join(', ');
+  if (all) {
+    pl.goodSince = pl.goodSince ?? performance.now();
+    if (!pl.said && performance.now() - pl.goodSince > 1500 && $('speak').checked) { pl.said = true; try { speechSynthesis.speak(new SpeechSynthesisUtterance('Placement good')); } catch {} }
+  } else { pl.goodSince = null; if (!lm) pl.said = false; }
+  $('live').innerHTML = `${fmt(st.fps, 0)} fps${st.delegate === 'CPU' ? ' CPU' : ''}`;
+  $('banner').hidden = true;
+  drawPlace(lm, items);
+}
+
+function drawPlace(lm, items) {
+  const c = $('overlay'), v = $('video');
+  if (c.width !== v.videoWidth || c.height !== v.videoHeight) { c.width = v.videoWidth; c.height = v.videoHeight; }
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  if (!lm) return;
+  const sc = c.width / 640, P = (i) => [lm[i].x * c.width, lm[i].y * c.height];
+  for (const [a, b] of BONES) {
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2 * sc;
+    const [x1, y1] = P(a), [x2, y2] = P(b); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+  const p = PLACE_BY[st.placeEx], sides = p.view === 'side' ? [st.place.near || 0] : [0, 1];
+  for (const it of items) {
+    if (it.k === 'view') continue;
+    const idx = it.k === 'nose' ? [0] : sides.map((s) => JOINTS[it.k][s]);
+    for (const i of idx) {
+      const [x, y] = P(i);
+      g.fillStyle = it.ok ? '#4fb47a' : '#e3594d';
+      g.beginPath(); g.arc(x, y, 11 * sc, 0, 7); g.fill();
+      g.lineWidth = 2 * sc; g.strokeStyle = '#fff'; g.stroke();
+    }
+  }
 }
 
 // ---------- drawing ----------
@@ -407,6 +581,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 renderChips(); renderSets(); renderReps();
+if (st.mode === 'count') st.counter = CamReps.counter(st.ex);
 </script>
 </body>
 </html>
