@@ -28,7 +28,7 @@
   const EXERCISES = {
     squat: {name: 'Squat', signal: 'hipHeight', unit: '%/s', rest: 'high', lift: 'back', minRange: 25, minLean: 15},
     rdl: {name: 'Romanian deadlift', signal: 'leanNeg', unit: '°/s', rest: 'high', lift: 'back', minRange: 25},
-    hipthrust: {name: 'Hip thrust', signal: 'hip', unit: '°/s', rest: 'low', lift: 'away', minRange: 30, needsLeg: 'knee'},
+    hipthrust: {name: 'Single-leg hip thrust', signal: 'hip', unit: '°/s', rest: 'low', lift: 'away', minRange: 30, needsLeg: 'knee'},
   };
 
   const VIS_MIN = 0.5;          // a side counts as seen when its points average at least this
