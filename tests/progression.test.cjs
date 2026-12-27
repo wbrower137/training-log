@@ -99,3 +99,9 @@ test('spine-loaded lifts always target 2 in reserve', () => {
   assert.strictEqual(P.rirTarget('squat', '2027-02-01'), 2);
   assert.strictEqual(P.rirTarget('curl', '2027-02-01'), 1);
 });
+
+test('speed work never climbs by itself', () => {
+  const sp = {kind: 'db', speed: true, rep: [5, 5]};
+  const r = P.advise('speedsquat', sp, [s('2026-12-20', 'speedsquat', [[20, 5, 4], [20, 5, 4]])], opts('2026-12-27', DB));
+  assert.deepStrictEqual([r.kind, r.w], ['hold', 20]);
+});

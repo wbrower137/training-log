@@ -59,6 +59,10 @@
     }
     const last = mine[0];
     const top = topW(last.sets);
+
+    // Speed work: the load is a tool for moving fast, not something to build, so it never
+    // climbs by itself.
+    if (d.speed) return out('hold', top, 'Speed work', 'Same light load as last time. The point is moving it as fast as you can, so the weight doesn’t go up by itself: change it yourself if every rep stays quick and crisp.');
     const down = opts.stepW(d, top, -1);
     const up = opts.stepW(d, top, 1);
     const target = rirTarget(ex, opts.today);

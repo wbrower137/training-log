@@ -117,7 +117,9 @@ main{padding:12px max(14px,env(safe-area-inset-right,0px)) 120px max(14px,env(sa
 .step button{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;min-height:52px;padding:0}
 .step input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--field);text-align:center;font:700 26px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0}
 .step .u{display:block;text-align:center;font-size:12px;color:var(--muted);grid-column:1/-1;margin-top:-2px}
-.line2{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:center}
+.line2{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:start}
+.line2 .ok{min-width:72px;padding:0 10px}
+.line2 .painbtn{min-height:44px;min-width:0;padding:0 8px;font-size:13px;align-self:start;margin-top:4px}
 .rir{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .rir button{min-height:44px;font:700 18px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;padding:0}
 .rir button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -276,7 +278,7 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .chips button{min-height:40px;padding:0 12px;font-size:15px}
 .chips button[aria-pressed=true]{background:var(--red);color:#fff}
 .pain{display:grid;gap:6px}
-.painbtn{justify-self:start;min-height:36px;padding:0 12px;font-size:14px;background:transparent;border:1px solid var(--line)}
+.painbtn{justify-self:start;min-height:36px;padding:0 12px;font-size:14px;background:transparent;border:1px solid var(--line);color:var(--muted)}
 .painbtn.on{border-color:var(--red);color:var(--red);font-weight:600}
 .meta.flag{color:var(--ink);font-weight:600}
 .tblk{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
@@ -329,7 +331,7 @@ const EX = {
   skull: {name: 'Dumbbell skullcrusher', kind: 'db', bench: 'flat', rep: [8, 12]},
   farmer: {name: "Farmer's carry", kind: 'dbtime', sec: 45, note: 'Weight per hand'},
   suitcase: {name: 'Suitcase carry, one hand', kind: 'dbtime', sec: 30, side: true},
-  speedsquat: {name: 'Speed squat to the bench', kind: 'bw', bench: 'flat', rep: [5, 5], note: 'Touch the bench, stand up as fast as you can · stop when a rep slows'},
+  speedsquat: {name: 'Speed squat to the bench', kind: 'db', speed: true, bench: 'flat', rep: [5, 5], note: 'A light dumbbell held at the chest · touch the bench, stand up as fast as you can · 5 reps, stop early if one slows'},
   plyopush: {name: 'Explosive incline push-up', kind: 'bw', bench: 'flat', rep: [5, 5], note: 'Hands on the bench · push so they leave it'},
   rdl: {name: 'Romanian deadlift', kind: 'bar', rep: [6, 10], note: 'Ramp: bar × 8, then about 70% × 5'},
   ohp: {name: 'One-arm dumbbell press', kind: 'db', rep: [6, 8], side: true, note: 'Landmine press if shoulders object'},
@@ -372,7 +374,7 @@ const EX = {
   dbrdl: {name: 'Dumbbell Romanian deadlift', kind: 'db', rep: [8, 12], note: 'Weight per hand'},
   slrdl: {name: 'Single-leg dumbbell RDL', kind: 'db', rep: [6, 10], side: true},
   goodmorning: {name: 'Barbell good morning', kind: 'bar', rep: [8, 12], note: 'Light · flat back'},
-  landminepress: {name: 'Landmine press', kind: 'lm', rep: [6, 10], side: true, note: 'Plates on the landmine end only'},
+  landminepress: {name: 'Landmine press', kind: 'lm', rep: [6, 10], side: true, note: 'Standing, feet staggered, or half-kneeling with the pressing side’s knee down · plates on the landmine end only'},
   dbpress: {name: 'Standing dumbbell press', kind: 'db', rep: [6, 10], note: 'Both arms · weight per hand'},
   arnold: {name: 'Arnold press', kind: 'db', rep: [8, 10]},
   revlunge: {name: 'Reverse lunge', kind: 'db', rep: [8, 10], side: true, note: 'Weight per hand'},
@@ -425,7 +427,7 @@ const SESS = {
 };
 const CUE = {
   squat: 'Brace, sit down between your hips, knees track over toes, drive up through mid-foot.', pullup: 'Start from a dead hang, pull your chest to the bar, lower for 3 s.', bench: 'Shoulder blades pinched, bar to the lower chest, press up and slightly back.', row: 'Hinge to about 45°, flat back, pull the bar to your belly button.', hipthrust: 'Upper back on the padded box edge, chin tucked, drive through your heels, ribs down; hips level with shoulders at the top.', backext: 'Hinge at the hips with a flat back; stop when your body is straight, no higher.', kneeraise: 'Back against the pad, curl your knees toward your chest without swinging, lower slowly.', curl: 'Elbows pinned at your sides, no swinging, lower slowly.', skull: 'Lying on the bench, elbows pointed up, lower the dumbbells beside your head.', farmer: 'Stand tall, shoulders down, short quick steps.', suitcase: 'One dumbbell, stay perfectly upright; don\u2019t lean toward it.', speedsquat: 'Sit back to touch the bench, then stand up as fast as you can.', plyopush: 'Body straight, lower to the bench, push hard enough that your hands leave it.', rdl: 'Soft knees, push the hips back, bar close to your legs; stop at mid-shin with a flat back.', ohp: 'Squeeze your glutes, press straight up beside your head, don\u2019t lean back.', stepup: 'Whole foot on the box, drive through that heel, lower over 3 s.', chinup: 'Palms toward you, chin over the bar, lower for 3 s.', dip: 'Lean slightly forward, lower until your shoulders are just below your elbows, press up.', calf: 'Full stretch at the bottom, pause at the top.', sideplank: 'Elbow under the shoulder, hips up, straight line from head to feet.', hammer: 'Palms facing each other, elbows still.', reardelt: 'Hinge forward, slight bend in the elbows, raise out to the sides leading with the elbows.', hang: 'Full grip, shoulders slightly engaged, breathe.',
-  goblet: 'Dumbbell at the chest, elbows inside the knees at the bottom.', frontsquat: 'Bar on the front of the shoulders, elbows high, stay upright.', splitsquat: 'Rear foot on the bench, drop straight down, front knee over the toes.', bandpulldown: 'Band over the bar, kneel, pull your elbows down to your sides.', negpullup: 'Step up to the top, lower over 5 s.', dbbench: 'Dumbbells over the chest, lower to chest level, press them together.', inclinedb: 'Bench at about 30°, lower to the upper chest.', pushup: 'Body straight, chest to the floor, elbows about 45° from your body.', dbrow: 'Hand and knee on the bench, pull the dumbbell to your hip.', landminerow: 'Straddle the bar, hinge, pull the end toward your chest.', invertedrow: 'Bar at hip height, body straight, pull your chest to the bar.', dbhipthrust: 'Dumbbell on the hips, drive through your heels, squeeze at the top.', slhipthrust: 'One foot planted, other knee up, drive your hips level.', ballback: 'Hips on the ball, feet braced, lift to a straight line.', birddog: 'On hands and knees, reach the opposite arm and leg, hold 2 s, no twisting.', hangknee: 'Hang from the bar, curl your knees up without swinging.', deadbug: 'Low back flat to the floor, lower the opposite arm and leg slowly.', inclinecurl: 'Lie back on the incline bench, arms hanging, curl without moving your elbows.', bandcurl: 'Stand on the band, curl with your elbows pinned.', ohext: 'One dumbbell overhead in both hands, lower behind your head, elbows forward.', kickback: 'Hinge forward, upper arm still, straighten the elbow fully.', benchdip: 'Hands on the bench edge, lower until your elbows reach 90°.', cgpushup: 'Hands under the shoulders, elbows brush your ribs.', farmerhold: 'Stand tall holding both dumbbells, shoulders down.', squatjump: 'Quarter squat, jump a few inches, land softly.', faststepup: 'Drive up onto the box as fast as you can, step down with control.', fastpushup: 'Lower with control, push up as fast as you can.', dbrdl: 'Dumbbells close to your legs, hips back, flat back.', slrdl: 'Stand on one leg, hinge forward, back leg straight behind you.', goodmorning: 'Bar on the upper back, soft knees, hinge until your torso is near horizontal.', landminepress: 'Hold the bar end at the shoulder, press up and forward.', dbpress: 'Press both dumbbells overhead, ribs down.', arnold: 'Start with palms facing you, rotate them out as you press.', revlunge: 'Step back, lower the back knee toward the floor, push through the front heel.', slcalf: 'One foot on a plate edge, full stretch, pause at the top.', seatedcalf: 'Dumbbell on the knees, heels all the way down, then up high.', pallof: 'Band at chest height to your side, press straight out and resist the twist.', suitcasehold: 'One dumbbell at your side, stand perfectly upright.', facepull: 'Band at face height, pull toward your forehead, elbows high.', pullapart: 'Arms straight out front, pull the band apart to your chest.', ytraise: 'Chest on the incline bench, raise your arms in a Y, thumbs up.', flexhang: 'Chin over the bar, hold still.', chestrow: 'Bench at about 30°, chest on the pad, pull both dumbbells to your lower ribs.', curlup: 'One knee bent, hands under the arch of your low back; lift head and shoulders slightly as one unit and hold.'
+  goblet: 'Dumbbell at the chest, elbows inside the knees at the bottom.', frontsquat: 'Bar on the front of the shoulders, elbows high, stay upright.', splitsquat: 'Rear foot on the bench, drop straight down, front knee over the toes.', bandpulldown: 'Band over the bar, kneel, pull your elbows down to your sides.', negpullup: 'Step up to the top, lower over 5 s.', dbbench: 'Dumbbells over the chest, lower to chest level, press them together.', inclinedb: 'Bench at about 30°, lower to the upper chest.', pushup: 'Body straight, chest to the floor, elbows about 45° from your body.', dbrow: 'Hand and knee on the bench, pull the dumbbell to your hip.', landminerow: 'Straddle the bar, hinge, pull the end toward your chest.', invertedrow: 'Bar at hip height, body straight, pull your chest to the bar.', dbhipthrust: 'Dumbbell on the hips, drive through your heels, squeeze at the top.', slhipthrust: 'One foot planted, other knee up, drive your hips level.', ballback: 'Hips on the ball, feet braced, lift to a straight line.', birddog: 'On hands and knees, reach the opposite arm and leg, hold 2 s, no twisting.', hangknee: 'Hang from the bar, curl your knees up without swinging.', deadbug: 'Low back flat to the floor, lower the opposite arm and leg slowly.', inclinecurl: 'Lie back on the incline bench, arms hanging, curl without moving your elbows.', bandcurl: 'Stand on the band, curl with your elbows pinned.', ohext: 'One dumbbell overhead in both hands, lower behind your head, elbows forward.', kickback: 'Hinge forward, upper arm still, straighten the elbow fully.', benchdip: 'Hands on the bench edge, lower until your elbows reach 90°.', cgpushup: 'Hands under the shoulders, elbows brush your ribs.', farmerhold: 'Stand tall holding both dumbbells, shoulders down.', squatjump: 'Quarter squat, jump a few inches, land softly.', faststepup: 'Drive up onto the box as fast as you can, step down with control.', fastpushup: 'Lower with control, push up as fast as you can.', dbrdl: 'Dumbbells close to your legs, hips back, flat back.', slrdl: 'Stand on one leg, hinge forward, back leg straight behind you.', goodmorning: 'Bar on the upper back, soft knees, hinge until your torso is near horizontal.', landminepress: 'Standing with the opposite foot forward, or half-kneeling with the pressing side’s knee down (often kinder on a cranky shoulder). Bar end at the shoulder, press up and forward. Standing further from the pivot makes the press more forward than overhead.', dbpress: 'Press both dumbbells overhead, ribs down.', arnold: 'Start with palms facing you, rotate them out as you press.', revlunge: 'Step back, lower the back knee toward the floor, push through the front heel.', slcalf: 'One foot on a plate edge, full stretch, pause at the top.', seatedcalf: 'Dumbbell on the knees, heels all the way down, then up high.', pallof: 'Band at chest height to your side, press straight out and resist the twist.', suitcasehold: 'One dumbbell at your side, stand perfectly upright.', facepull: 'Band at face height, pull toward your forehead, elbows high.', pullapart: 'Arms straight out front, pull the band apart to your chest.', ytraise: 'Chest on the incline bench, raise your arms in a Y, thumbs up.', flexhang: 'Chin over the bar, hold still.', chestrow: 'Bench at about 30°, chest on the pad, pull both dumbbells to your lower ribs.', curlup: 'One knee bent, hands under the arch of your low back; lift head and shoulders slightly as one unit and hold.'
 };
 const WARM = ['Jumping jacks · 60 s', 'McGill curl-up · 3 × 10 s holds', 'Side plank · 3 × 10 s / side', 'Bird dog · 3 × 10 s / side', 'Bodyweight squats · 10', 'Band pull-aparts · 15'];
 const DEFAULT_SESS = JSON.parse(JSON.stringify(SESS));
@@ -825,12 +827,14 @@ function renderSet(ex, n, block) {
   wrap.append(line);
   if (isTime(d)) wrap.append(el('button', {type: 'button', class: 'tstart', text: '▶ Start ' + (d.max ? 'stopwatch' : fmtSec(Math.round(+u.sec || d.sec)) + ' timer' + (d.side ? ', each side' : '')), onclick: () => runTimer(ex, n, u)}));
   if (d.kind === 'band') wrap.append(renderBand(u));
-  wrap.append(renderPain(ex + '|' + n, u));
+  const pain = renderPain(ex + '|' + n, u);
   const need = u.needRir && u.rir == null;
   const rir = el('div', {class: 'rir' + (need ? ' need' : ''), role: 'group', 'aria-label': 'Reps left in the tank'});
   [0, 1, 2, 3, 4].forEach((r) => rir.append(el('button', {type: 'button', 'aria-pressed': String(u.rir === r), text: r === 4 ? '4+' : String(r), onclick: () => { u.rir = r; u.needRir = false; render(); }})));
   rir.append(el('span', {class: 'rirl', text: (need ? 'Tap reps left first · ' : 'Reps left in the tank · ') + 'target ' + (Progression.rirTarget(ex, cur.date) === 2 ? '2' : '1–2')}));
-  wrap.append(el('div', {class: 'line2'}, el('span'), isTime(d) ? el('span') : rir, el('button', {type: 'button', class: 'ok', text: s ? 'Save' : 'Done', onclick: () => logSet(ex, n, block)})));
+  // reps left, Done and Pain in one tight row; the pain details open underneath
+  wrap.append(el('div', {class: 'line2'}, isTime(d) ? el('span') : rir, el('button', {type: 'button', class: 'ok', text: s ? 'Save' : 'Done', onclick: () => logSet(ex, n, block)}), pain.btn));
+  if (pain.panel) wrap.append(pain.panel);
   return wrap;
 }
 
@@ -878,7 +882,15 @@ function logSet(ex, n, block) {
   }
   render();
   const nx2 = nextPending();
-  if (nx2 && !wasEdit) { const c = document.getElementById('s-' + nx2.ex + '-' + nx2.n) || document.getElementById('c-' + nx2.ex); if (c) c.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  if (nx2 && !wasEdit) {
+    const c = document.getElementById('s-' + nx2.ex + '-' + nx2.n) || document.getElementById('c-' + nx2.ex);
+    // Moving on to a new block: show its heading and instructions first, not its first set.
+    const blk = nx2.block !== block && c ? c.closest('.block') : null;
+    if (blk) {
+      const hdr = document.querySelector('header');
+      window.scrollTo({top: blk.getBoundingClientRect().top + window.scrollY - (hdr ? hdr.offsetHeight : 0) - 8, behavior: 'smooth'});
+    } else if (c) c.scrollIntoView({block: 'center', behavior: 'smooth'});
+  }
 }
 
 function renderFinish() {
@@ -989,10 +1001,13 @@ function renderBand(u) {
 }
 
 function renderPain(key, u) {
+  const btn = el('button', {type: 'button', class: 'painbtn' + (u.pain ? ' on' : ''), 'aria-expanded': String(!!painOpen[key]),
+    'aria-label': u.pain ? 'Pain: ' + siteLabel(u.pain.site) + ' ' + u.pain.score + ' of 5' : 'Record pain',
+    text: u.pain ? 'Pain ' + u.pain.score : 'Pain?', onclick: () => { painOpen[key] = !painOpen[key]; render(); }});
+  if (!painOpen[key]) return {btn, panel: null};
   const box = el('div', {class: 'pain'});
-  box.append(el('button', {type: 'button', class: 'painbtn' + (u.pain ? ' on' : ''), 'aria-expanded': String(!!painOpen[key]),
-    text: u.pain ? 'Pain: ' + siteLabel(u.pain.site) + ' ' + u.pain.score + '/5' : 'Pain?', onclick: () => { painOpen[key] = !painOpen[key]; render(); }}));
-  if (painOpen[key]) {
+  if (u.pain) box.append(el('div', {class: 'meta', text: 'Pain: ' + siteLabel(u.pain.site) + ', ' + u.pain.score + ' of 5'}));
+  {
     const sites = el('div', {class: 'chips', role: 'group', 'aria-label': 'Where'});
     for (const [k, lab] of PAIN_SITES) sites.append(el('button', {type: 'button', 'aria-pressed': String(!!u.pain && u.pain.site === k), text: lab, onclick: () => { u.pain = {site: k, score: (u.pain && u.pain.score) || 2}; render(); }}));
     const scores = el('div', {class: 'chips', role: 'group', 'aria-label': 'How bad, 1 to 5'});
@@ -1000,7 +1015,7 @@ function renderPain(key, u) {
     scores.append(el('button', {type: 'button', text: 'No pain', onclick: () => { u.pain = null; painOpen[key] = false; render(); }}));
     box.append(sites, scores, el('div', {class: 'meta', text: 'Logged pain holds this lift’s weight next time; low-back pain also holds squats and hinges for a week.'}));
   }
-  return box;
+  return {btn, panel: box};
 }
 
 // Lifts taken out of the plan stay in EX so their history still shows, but saved templates
