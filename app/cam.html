@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Camera test</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#121517">
+<link rel="icon" href="icon-192.png">
+<style>
+/* A test bench, not part of the logger: does phone-camera pose tracking count reps and time
+   them well enough in this gym to be worth building into the app? Same look as the app. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0ed,#121517);--card:light-dark(#fff,#1b2024);--ink:light-dark(#1c2023,#e8ebec);--muted:light-dark(#5b646a,#98a2a8);--line:light-dark(#d4d9d5,#2b3338);--red:light-dark(#c4362c,#e3594d);--green:light-dark(#2c8550,#4fb47a);--chip:light-dark(#e7eaeb,#262d32)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;background:var(--chip);min-height:44px;padding:0 14px;touch-action:manipulation}
+button[aria-pressed=true]{background:var(--red);color:#fff}
+button:disabled{opacity:.45}
+.cond{font-family:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+header a{color:var(--muted);text-decoration:none;font-size:15px}
+h1{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;margin:0;letter-spacing:.02em}
+main{padding:14px;display:grid;gap:14px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px}
+.lbl{font:700 14px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.go{background:var(--red);color:#fff;min-height:54px;font:700 21px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;border-radius:14px}
+.note{color:var(--muted);font-size:14px;margin:0}
+input[type=number]{width:6em;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4;display:none}
+.stage.on{display:block}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage.mirror video,.stage.mirror canvas{transform:scaleX(-1)}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 12px;pointer-events:none;color:#fff;text-shadow:0 1px 3px #000}
+.count{font:700 88px/0.9 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.count small{display:block;font-size:16px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;opacity:.85}
+.live{text-align:right;font:600 17px/1.25 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.banner{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:10px;padding:8px 12px;font-size:15px;pointer-events:none}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{white-space:nowrap}
+th{font:700 13px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:right;padding:4px 4px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:6px 5px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.ask{border:2px solid var(--red)}
+.err{color:var(--red);font-weight:600}
+details summary{cursor:pointer;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><a href="./">‹ Gym log</a><h1>Camera test</h1></header>
+<main>
+  <section class="card">
+    <div class="lbl">Exercise</div>
+    <div class="chips" id="exChips"></div>
+    <div class="lbl">Camera</div>
+    <div class="chips" id="camChips">
+      <button type="button" data-cam="environment" aria-pressed="true">Back</button>
+      <button type="button" data-cam="user" aria-pressed="false">Front</button>
+    </div>
+    <div class="lbl">Tracking model</div>
+    <div class="chips" id="modelChips">
+      <button type="button" data-model="lite" aria-pressed="false">Lite</button>
+      <button type="button" data-model="full" aria-pressed="true">Full</button>
+      <button type="button" data-model="heavy" aria-pressed="false">Heavy</button>
+    </div>
+    <div class="row">
+      <label class="row">Weight <input type="number" id="weight" inputmode="decimal" step="2.5" min="0" placeholder="lb"></label>
+      <label class="row"><input type="checkbox" id="speak" checked> Say the count</label>
+    </div>
+    <button type="button" class="go" id="startCam">Start camera</button>
+    <p class="note">Phone side-on, 2–3 m away, whole body in the picture, ideally at hip height. Video stays on the phone: the tracker runs in this page and only the joint positions are kept.</p>
+    <p class="note err" id="err" hidden></p>
+  </section>
+
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="hud">
+      <div class="count cond"><span id="repCount">0</span><small id="setLabel">waiting</small></div>
+      <div class="live" id="live"></div>
+    </div>
+    <div class="banner" id="banner">Loading the tracker…</div>
+  </div>
+
+  <section class="card" id="setCard" hidden>
+    <div class="row" style="justify-content:space-between">
+      <div class="lbl" id="setTitle">This set</div>
+      <button type="button" id="endSet" disabled>End set now</button>
+    </div>
+    <div class="scroll"><table id="repTable"></table></div>
+    <p class="note">Times in seconds. Hold is the time at the bottom (squat, RDL) or top (hip thrust). Hip–knee: hip height above the knee at the bottom, in thigh lengths (0 = parallel); Knee: knee angle at the bottom of the RDL; Top: hip angle at the top of the thrust. Lean: trunk angle from vertical at the bottom. °/s: how fast the joint moves on the way up. The set ends by itself 25 s after the last rep. Down and up times run between points 10 % in from each end of the rep, so the stand at the top isn't counted. Loss compares each rep with the fastest of the first three.</p>
+  </section>
+
+  <section class="card ask" id="askCard" hidden>
+    <div class="lbl" id="askTitle">How many reps were left in the tank?</div>
+    <div class="chips" id="rirChips"></div>
+    <p class="note">This is the comparison the test is for: does the slowdown on the last rep track how hard the set felt?</p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="lbl">Saved sets</div>
+      <div class="row"><button type="button" id="shareBtn">Share data</button><button type="button" id="clearBtn">Clear</button></div>
+    </div>
+    <div class="scroll"><table id="setTable"></table></div>
+    <p class="note" id="setNote"></p>
+  </section>
+
+  <details class="card">
+    <summary>What this measures, and what it can't</summary>
+    <p class="note">Squat follows the knee angle, the RDL the hip angle, the hip thrust the hip angle with the bottom as the resting position. A rep must move the joint at least 40° (squat), 35° (RDL) or 30° (hip thrust). One camera sees the trunk as a line from shoulder to hip, so “lean” is the trunk's angle from vertical. It has no view of the curve of the lower back and cannot tell whether it rounds.</p>
+    <p class="note">“Hip vs knee” at the bottom of a squat is the hip's height above the knee in thigh lengths: 0 is parallel, below 0 is below parallel.</p>
+  </details>
+</main>
+
+<script src="camreps.js"></script>
+<script>
+'use strict';
+// Where the tracker comes from. Pinned versions; the phone downloads them once and the
+// browser caches them. Only the tracker code and model are fetched — nothing is sent.
+const MP_VERSION = '1.5.0';
+const MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION;
+const MODELS = {
+  lite: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+  full: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
+  heavy: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task',
+};
+const AUTO_END_MS = 25000;   // a set ends this long after its last rep
+const PREROLL_MS = 5000;     // trace kept from before the first rep
+const KEEP_SETS = 40;
+const STORE = 'gymlog-camtest';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const fmt = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (+x).toFixed(d));
+
+const st = {
+  ex: 'squat', cam: 'environment', model: 'full',
+  stream: null, landmarker: null, mp: null, loading: false, delegate: null,
+  counter: null, set: null, idleTrace: [], frames: 0, fpsT: 0, fps: 0,
+  sets: load(), askFor: null, wake: null, lastLm: null,
+};
+
+function load() { try { return JSON.parse(localStorage.getItem(STORE) || '[]'); } catch { return []; } }
+function save() {
+  let sets = st.sets.slice(-KEEP_SETS);
+  for (;;) {
+    try { localStorage.setItem(STORE, JSON.stringify(sets)); return; } catch {
+      const i = sets.findIndex((s) => s.trace);            // out of room: drop the oldest trace first
+      if (i < 0) { sets = sets.slice(1); if (!sets.length) return; } else sets[i] = Object.assign({}, sets[i], {trace: null});
+    }
+  }
+}
+
+// ---------- controls ----------
+function renderChips() {
+  $('exChips').innerHTML = Object.entries(CamReps.EXERCISES).map(([k, e]) =>
+    `<button type="button" data-ex="${k}" aria-pressed="${k === st.ex}" ${st.set ? 'disabled' : ''}>${esc(e.name)}</button>`).join('');
+  for (const b of $('camChips').children) b.setAttribute('aria-pressed', b.dataset.cam === st.cam);
+  for (const b of $('modelChips').children) { b.setAttribute('aria-pressed', b.dataset.model === st.model); b.disabled = !!st.set; }
+}
+$('exChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || st.set) return;
+  st.ex = b.dataset.ex; st.counter = CamReps.counter(st.ex); renderChips();
+});
+$('camChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || st.set) return;
+  st.cam = b.dataset.cam; renderChips(); if (st.stream) startCamera();
+});
+$('modelChips').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b || st.set) return;
+  st.model = b.dataset.model; renderChips();
+  if (st.landmarker) { st.landmarker.close(); st.landmarker = null; loadModel(); }
+});
+$('startCam').addEventListener('click', () => {
+  // iPhones only allow speech that a tap started, so say nothing once now
+  try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {}
+  startCamera();
+});
+$('endSet').addEventListener('click', () => endSet());
+$('clearBtn').addEventListener('click', () => {
+  const b = $('clearBtn');
+  if (b.dataset.armed) { st.sets = []; save(); renderSets(); delete b.dataset.armed; b.textContent = 'Clear'; return; }
+  b.dataset.armed = '1'; b.textContent = 'Tap again to clear';
+  setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear'; }, 3000);
+});
+$('shareBtn').addEventListener('click', shareData);
+$('rirChips').innerHTML = [0, 1, 2, 3, 4, '5+'].map((n) => `<button type="button" data-rir="${n}">${n}</button>`).join('');
+$('rirChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || !st.askFor) return;
+  const s = st.sets.find((x) => x.id === st.askFor);
+  if (s) { s.rir = b.dataset.rir === '5+' ? 5 : +b.dataset.rir; save(); renderSets(); }
+  st.askFor = null; $('askCard').hidden = true;
+});
+
+// ---------- camera and tracker ----------
+function showErr(msg) { $('err').textContent = msg; $('err').hidden = !msg; }
+
+async function startCamera() {
+  showErr('');
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    showErr('The camera needs the https address (forge…ts.net), not a plain http one.'); return;
+  }
+  if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
+  try {
+    st.stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: {facingMode: st.cam, width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}},
+    });
+  } catch (e) {
+    showErr(e.name === 'NotAllowedError' ? 'Camera permission was refused. Allow it for this site in Settings › Safari › Camera, then reload.' : 'Camera failed: ' + e.message);
+    return;
+  }
+  const v = $('video');
+  v.srcObject = st.stream;
+  await v.play().catch(() => {});
+  $('stage').classList.add('on');
+  $('stage').classList.toggle('mirror', st.cam === 'user');
+  $('setCard').hidden = false;
+  $('startCam').textContent = 'Restart camera';
+  try { st.wake = await navigator.wakeLock?.request('screen'); } catch {}
+  if (!st.counter) st.counter = CamReps.counter(st.ex);
+  if (!st.landmarker) loadModel();
+  loop();
+}
+
+async function loadModel() {
+  if (st.loading) return;
+  st.loading = true;
+  $('banner').hidden = false;
+  $('banner').textContent = 'Loading the tracker (' + st.model + ')…';
+  try {
+    st.mp = st.mp || await import(MP_BASE + '/vision_bundle.mjs');
+    const files = await st.mp.FilesetResolver.forVisionTasks(MP_BASE + '/wasm');
+    const make = (delegate) => st.mp.PoseLandmarker.createFromOptions(files, {
+      baseOptions: {modelAssetPath: MODELS[st.model], delegate},
+      runningMode: 'VIDEO', numPoses: 1,
+      minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+    });
+    try { st.landmarker = await make('GPU'); st.delegate = 'GPU'; }
+    catch { st.landmarker = await make('CPU'); st.delegate = 'CPU'; }
+    $('banner').textContent = 'Stand side-on and hold still a moment.';
+  } catch (e) {
+    showErr('The tracker didn’t load: ' + (e.message || e) + '. It comes from cdn.jsdelivr.net and storage.googleapis.com; check the phone can reach them.');
+    $('banner').hidden = true;
+  } finally { st.loading = false; }
+}
+
+let lastVideoTime = -1, lastTs = 0;
+function loop() {
+  const v = $('video');
+  const next = () => (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(loop) : requestAnimationFrame(loop));
+  if (!st.stream || !st.stream.active) return;
+  if (st.landmarker && v.readyState >= 2 && v.currentTime !== lastVideoTime) {
+    lastVideoTime = v.currentTime;
+    const ts = Math.max(performance.now(), lastTs + 1); lastTs = ts;
+    let res = null;
+    try { res = st.landmarker.detectForVideo(v, ts); } catch (e) { showErr('Tracker error: ' + e.message); }
+    onFrame(ts, res?.landmarks?.[0] || null, v.videoWidth / v.videoHeight);
+    st.frames++;
+    if (ts - st.fpsT > 1000) { st.fps = st.frames * 1000 / (ts - st.fpsT); st.frames = 0; st.fpsT = ts; }
+  }
+  next();
+}
+
+// ---------- each frame ----------
+function onFrame(t, lm, aspect) {
+  const r = st.counter.push(t, lm, aspect);
+  const m = r.m && r.m.ok ? r.m : null;
+  draw(lm, r);
+  const row = [Math.round(t), m ? +m.knee.toFixed(1) : null, m ? +m.hip.toFixed(1) : null,
+    m ? +m.torso.toFixed(1) : null, m && isFinite(m.hipOverKnee) ? +m.hipOverKnee.toFixed(2) : null,
+    lm ? packLm(lm) : null];
+  if (st.set) st.set.trace.push(row);
+  else { st.idleTrace.push(row); while (st.idleTrace.length && t - st.idleTrace[0][0] > PREROLL_MS) st.idleTrace.shift(); }
+
+  if (r.rep) onRep(r.rep, t);
+  if (st.set && t - st.set.lastRepT > AUTO_END_MS) endSet();
+
+  const ex = CamReps.EXERCISES[st.ex];
+  $('live').innerHTML = m
+    ? `${esc(ex.signal === 'knee' ? 'Knee' : 'Hip')} ${fmt(r.angle, 0)}°<br>Lean ${fmt(m.torso, 0)}°<br>${m.side ? 'Right' : 'Left'} side · ${fmt(st.fps, 0)} fps${st.delegate === 'CPU' ? ' CPU' : ''}`
+    : `No body · ${fmt(st.fps, 0)} fps`;
+  const msg = !st.landmarker ? null
+    : r.state === 'lost' ? 'Can’t see the whole body side-on. Step back or turn the phone.'
+    : r.state === 'init' ? 'Hold still at the start position…'
+    : !st.set ? 'Ready. Reps count from the first one.' : null;
+  $('banner').hidden = !msg && !st.loading;
+  if (msg) $('banner').textContent = msg;
+}
+
+// both sides' shoulder, hip, knee, ankle: x, y (×1000) and visibility (×100), for replaying later
+function packLm(lm) {
+  const out = [];
+  for (const i of [11, 12, 23, 24, 25, 26, 27, 28]) {
+    const p = lm[i]; out.push(Math.round(p.x * 1000), Math.round(p.y * 1000), Math.round((p.visibility ?? 1) * 100));
+  }
+  return out;
+}
+
+function onRep(rep, t) {
+  if (!st.set) {
+    st.set = {
+      id: Date.now().toString(36), ex: st.ex, date: new Date().toISOString(), model: st.model, delegate: st.delegate,
+      weight: $('weight').value ? +$('weight').value : null, reps: [], trace: st.idleTrace.slice(), lastRepT: t, rir: null,
+      side: st.counter.side,
+    };
+    st.idleTrace = [];
+    $('endSet').disabled = false; $('askCard').hidden = true; renderChips();
+  }
+  st.set.reps.push(rep); st.set.lastRepT = t;
+  $('repCount').textContent = st.set.reps.length;
+  $('setLabel').textContent = 'reps';
+  if ($('speak').checked) {
+    try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(String(st.set.reps.length))); } catch {}
+  }
+  renderReps();
+}
+
+function endSet() {
+  const s = st.set; if (!s) return;
+  st.set = null;
+  s.summary = CamReps.summary(s.reps);
+  s.fps = +st.fps.toFixed(1);
+  st.sets.push(s); save();
+  st.counter = CamReps.counter(st.ex);       // fresh counter: speed loss is per set
+  $('repCount').textContent = '0'; $('setLabel').textContent = 'waiting';
+  $('endSet').disabled = true; renderChips(); renderSets();
+  st.askFor = s.id;
+  $('askTitle').textContent = s.reps.length + ' reps saved. How many were left in the tank?';
+  $('askCard').hidden = false;
+  if ($('speak').checked) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('Set saved. ' + s.reps.length + ' reps.')); } catch {} }
+}
+
+// ---------- drawing ----------
+const BONES = [[11, 23], [23, 25], [25, 27], [27, 31], [11, 13], [13, 15], [12, 24], [24, 26], [26, 28], [28, 32], [12, 14], [14, 16], [11, 12], [23, 24]];
+function draw(lm, r) {
+  const c = $('overlay'), v = $('video');
+  if (c.width !== v.videoWidth || c.height !== v.videoHeight) { c.width = v.videoWidth; c.height = v.videoHeight; }
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  if (!lm) return;
+  const side = r.m ? r.m.side : 0;
+  const near = new Set(side ? [12, 14, 16, 24, 26, 28, 32] : [11, 13, 15, 23, 25, 27, 31]);
+  const P = (i) => [lm[i].x * c.width, lm[i].y * c.height];
+  const sc = c.width / 640;
+  for (const [a, b] of BONES) {
+    const on = near.has(a) && near.has(b);
+    g.strokeStyle = on ? (st.set ? '#4fb47a' : '#ffffff') : 'rgba(255,255,255,.35)';
+    g.lineWidth = (on ? 6 : 2) * sc; g.lineCap = 'round';
+    const [x1, y1] = P(a), [x2, y2] = P(b);
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+  for (const i of near) { const [x, y] = P(i); g.fillStyle = '#e3594d'; g.beginPath(); g.arc(x, y, 7 * sc, 0, 7); g.fill(); }
+}
+
+// ---------- tables ----------
+function renderReps() {
+  const s = st.set, ex = CamReps.EXERCISES[s ? s.ex : st.ex];
+  $('setTitle').textContent = 'This set · ' + ex.name + (s && s.weight ? ' · ' + s.weight + ' lb' : '');
+  const reps = s ? s.reps : [];
+  const depthHead = s && s.ex === 'squat' ? 'Hip–knee' : s && s.ex === 'rdl' ? 'Knee' : 'Top';
+  const depth = (r) => (s.ex === 'squat' ? fmt(r.hipOverKnee, 2) : s.ex === 'rdl' ? fmt(r.kneeAtFar, 0) + '°' : fmt(r.farAngle, 0) + '°');
+  $('repTable').innerHTML = `<tr><th>#</th><th>°/s</th><th>Loss</th><th>Up</th><th>Down</th><th>Hold</th><th>${depthHead}</th><th>Lean</th><th>Range</th></tr>` +
+    reps.map((r) => `<tr><td>${r.n}</td><td>${fmt(r.speed, 0)}</td><td>${r.loss == null ? '–' : r.loss + '%'}</td><td>${fmt(r.lift)}</td><td>${fmt(r.lower)}</td><td>${fmt(r.pause)}</td><td>${depth(r)}</td><td>${fmt(r.torsoAtFar, 0)}°</td><td>${fmt(r.range, 0)}°</td></tr>`).join('');
+}
+
+function renderSets() {
+  const rows = st.sets.slice().reverse();
+  $('setTable').innerHTML = rows.length
+    ? `<tr><th>Set</th><th>Reps</th><th>Loss</th><th>Left</th><th>Lb</th><th>First</th><th>Last</th><th>Up</th><th>Down</th></tr>` +
+      rows.map((s) => {
+        const m = s.summary || {};
+        const when = new Date(s.date);
+        return `<tr><td>${esc(CamReps.EXERCISES[s.ex]?.name || s.ex)}<br><span class="note">${when.toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}, ${when.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}</span></td>` +
+          `<td>${m.reps ?? 0}</td><td>${m.lastLoss == null ? '–' : m.lastLoss + '%'}</td><td>${s.rir == null ? '–' : s.rir === 5 ? '5+' : s.rir}</td>` +
+          `<td>${s.weight ?? '–'}</td><td>${fmt(m.firstSpeed, 0)}</td><td>${fmt(m.lastSpeed, 0)}</td><td>${fmt(m.liftMean)}</td><td>${fmt(m.lowerMean)}</td></tr>`;
+      }).join('')
+    : '';
+  $('setNote').textContent = rows.length
+    ? 'Loss is the last rep’s; Left is what you entered. First and last are the first and last rep’s speed in °/s; up and down are mean times in seconds. Kept on this phone only. “Share data” sends a file with every set, its reps and the joint positions frame by frame, so the counting can be re-run and checked.'
+    : 'No sets yet.';
+}
+
+async function shareData() {
+  const blob = new Blob([JSON.stringify({kind: 'gymlog-camtest', version: 1, exported: new Date().toISOString(),
+    trace_columns: ['t_ms', 'knee', 'hip', 'torso', 'hip_over_knee', 'landmarks: L/R shoulder, hip, knee, ankle as x,y (×1000), visibility (×100)'],
+    sets: st.sets})], {type: 'application/json'});
+  const name = 'camtest-' + new Date().toISOString().slice(0, 10) + '.json';
+  const file = new File([blob], name, {type: 'application/json'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: name}); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && st.stream && !st.wake) { try { st.wake = await navigator.wakeLock?.request('screen'); } catch {} }
+  if (document.visibilityState === 'hidden') st.wake = null;
+});
+
+renderChips(); renderSets(); renderReps();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// Rule-engine tests. Run: node --test tests/
+// Rule-engine tests. Run: node --test tests/*.cjs
 const test = require('node:test');
 const assert = require('node:assert');
 const P = require('../app/progression.js');

@@ -136,7 +136,7 @@ try {
 
   // Template editor: swap the first A exercise for goblet squats.
   d.getElementById('histBtn').click();
-  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Week plan,History,Weight rules,Session templates,Settings,Status');
+  assert.equal([...d.querySelectorAll('.mitem b')].map((b) => b.textContent).join(','), 'Week plan,History,Weight rules,Session templates,Settings,Camera test,Status');
   d.querySelector('.tabs [data-v=trends]').click();
   await sleep(800);
   for (const h of ['Overview', 'Strength', 'Cycling', 'Heart rate recordings', 'Body']) assert.ok([...d.querySelectorAll('.dsec h2')].some((x) => x.textContent === h), 'dashboard section ' + h);

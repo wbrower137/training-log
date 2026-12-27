@@ -39,9 +39,9 @@ Install: [INSTALL.md](INSTALL.md). The data repository is separate and private; 
 | `forge/import_fitbod.py` | Fitbod CSV import |
 | `forge/metrics.py` | Weekly metrics |
 | `forge/export.py` | Deterministic CSV export, commit and push |
-| `app/` | The phone logger (`index.html`, `store.js` for storage and the outbox, `progression.js` for load suggestions); More holds Progress, History, Session templates, Settings and Status (`status.html` redirects there) |
+| `app/` | The phone logger (`index.html`, `store.js` for storage and the outbox, `progression.js` for load suggestions); More holds Progress, History, Session templates, Settings and Status (`status.html` redirects there). `cam.html` + `camreps.js`: an experimental camera page that counts and times reps with MediaPipe Pose running in the browser (video stays on the phone; the tracker code and model load from cdn.jsdelivr.net and storage.googleapis.com) |
 | `docs/` | Progression rules, metric definitions, review format |
-| `tests/` | `python3 -m unittest discover -s tests`; `node --test tests/progression.test.cjs`; `node tests/app_smoke.mjs` (needs `npm i --no-save jsdom`) |
+| `tests/` | `python3 -m unittest discover -s tests`; `node --test tests/*.cjs`; `node tests/app_smoke.mjs` (needs `npm i --no-save jsdom`) |
 
 Runtime dependencies: Python's standard library, git and ssh. Nothing to `pip install`.
 

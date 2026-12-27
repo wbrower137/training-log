@@ -1206,6 +1206,8 @@ function renderMore() {
   item('rules', 'How each lift’s weight is chosen');
   item('templates', 'What goes in A, B and Full · rarely changed');
   item('settings', 'Bar and plates, max heart rate, Withings scale, Oura ring, sound, testing mode, CSV');
+  nav.append(el('button', {type: 'button', class: 'mitem', onclick: () => { location.href = 'cam.html'; }},
+    el('span', {class: 'mt'}, el('b', {text: 'Camera test'}), el('span', {text: 'Experimental · counts and times reps from the phone camera'})), el('span', {class: 'mb', text: '›'})));
   const st = statusSummary();
   item('status', 'Build ' + PAGE_BUILD + ' · forge, saves, sync, backups', st.badge, st.warn);
   main.append(nav);
