@@ -7,16 +7,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#121517">
 <link rel="icon" href="icon-192.png">
+<script src="accent.js"></script>
 <style>
 /* A test bench, not part of the logger: does phone-camera pose tracking count reps and time
    them well enough in this gym to be worth building into the app? Same look as the app. */
-:root{color-scheme:light dark;--bg:light-dark(#eef0ed,#121517);--card:light-dark(#fff,#1b2024);--ink:light-dark(#1c2023,#e8ebec);--muted:light-dark(#5b646a,#98a2a8);--line:light-dark(#d4d9d5,#2b3338);--red:light-dark(#c4362c,#e3594d);--green:light-dark(#2c8550,#4fb47a);--chip:light-dark(#e7eaeb,#262d32)}
+:root{color-scheme:light dark;--bg:light-dark(#eef0ed,#121517);--card:light-dark(#fff,#1b2024);--ink:light-dark(#1c2023,#e8ebec);--muted:light-dark(#5b646a,#98a2a8);--line:light-dark(#d4d9d5,#2b3338);--red:light-dark(#c4362c,#e3594d);--accent:light-dark(#c4362c,#e3594d);--on-accent:#fff;--accent-ink:light-dark(#c4362c,#e3594d);--green:light-dark(#2c8550,#4fb47a);--chip:light-dark(#e7eaeb,#262d32)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;background:var(--chip);min-height:44px;padding:0 14px;touch-action:manipulation}
-button[aria-pressed=true]{background:var(--red);color:#fff}
+button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 button:disabled{opacity:.45}
 .cond{font-family:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
@@ -27,7 +28,7 @@ main{padding:14px;display:grid;gap:14px;max-width:760px;margin:0 auto}
 .lbl{font:700 14px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.go{background:var(--red);color:#fff;min-height:54px;font:700 21px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;border-radius:14px}
+.go{background:var(--accent);color:var(--on-accent);min-height:54px;font:700 21px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;border-radius:14px}
 .note{color:var(--muted);font-size:14px;margin:0}
 input[type=number]{width:6em;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4;display:none}
@@ -45,7 +46,7 @@ th{font:700 13px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",s
 td{text-align:right;padding:6px 5px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 th:first-child,td:first-child{text-align:left}
 .scroll{overflow-x:auto}
-.ask{border:2px solid var(--red)}
+.ask{border:2px solid var(--accent-ink)}
 .err{color:var(--red);font-weight:600}
 details summary{cursor:pointer;color:var(--muted)}
 select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}

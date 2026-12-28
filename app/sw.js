@@ -1,8 +1,8 @@
 /* Keeps the logger's own files on the phone so it opens with no connection.
    Pages and scripts: network first (updates show up at once), cached copy when offline.
    The API is never cached here; store.js keeps its own copies and an outbox. */
-const CACHE = 'training-log-v1';
-const SHELL = ['./', 'index.html', 'store.js', 'progression.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'status.html'];
+const CACHE = 'training-log-v2';
+const SHELL = ['./', 'index.html', 'store.js', 'progression.js', 'accent.js', 'logo.svg', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'status.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

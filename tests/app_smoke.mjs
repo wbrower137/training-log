@@ -186,6 +186,16 @@ try {
   sel.value = 'Z2'; sel.dispatchEvent(new w.Event('change'));
   await sleep(400);
   assert.equal((await api('settings/weekplan')).value.days[4], 'Z2', 'week plan saved to forge');
+  d.getElementById('histBtn').click();
+  click('.mitem b', 'Settings');
+  const sw = [...d.querySelectorAll('.swatch')];
+  assert.deepEqual(sw.map((b) => b.textContent), ['Classic red', 'Orange', 'Gold', 'Navy'], 'highlight colours offered');
+  assert.equal(d.querySelector('.swatch[aria-pressed=true]').textContent, 'Classic red', 'classic until chosen');
+  sw[2].click(); await sleep(400);
+  assert.equal(d.documentElement.style.getPropertyValue('--on-accent'), 'light-dark(#14213d,#14213d)', 'gold applied, dark text on it');
+  assert.equal((await api('settings/accent')).value, 'gold', 'choice saved to forge');
+  [...d.querySelectorAll('.swatch')][0].click(); await sleep(300);
+  assert.equal(w.localStorage.getItem('gymlog-accent'), '"classic"', 'and back to the original');
   d.querySelector('.tabs [data-v=today]').click();
   assert.match(d.querySelector('.wbar:nth-of-type(2) b, .wbar b').textContent, /\d+ \/ \d+/);
   d.getElementById('histBtn').click();

@@ -59,7 +59,7 @@ PAIN_SITES = {"neck", "upper_back", "low_back", "other"} | {
     f"{part}_{side}" for part in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle") for side in ("left", "right")}
 MAX_BODY = 1_000_000
 MAX_HR_BODY = 12_000_000   # a long heart rate recording
-SETTING_KEYS = {"gym", "templates", "bands", "ftp", "maxhr", "weekplan"}
+SETTING_KEYS = {"gym", "templates", "bands", "ftp", "maxhr", "weekplan", "accent"}
 SOURCE_RE = re.compile(r"^[a-z]{1,20}$")
 
 
