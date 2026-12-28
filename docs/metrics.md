@@ -38,7 +38,9 @@ Weeks run Monday to Sunday in local time. Weeks with no training appear as zeros
 | `ride_drift` | Median over the week's rides of (power ÷ heart rate in the first half) ÷ (the same in the second half) − 1, in %, on the part after the first 10 minutes of rides of 30 minutes or more |
 | `ftp_used` | The FTP the week's rides were zoned with (your FTP setting, else Peloton's) |
 | `est_ftp` | 95% of the best 20-minute power over this week and the 5 before it |
-| `ftp_stale` | 1 when `ftp_used` is more than 10% above `est_ftp` |
+| `ftp_since` | the date the FTP in use came into use: the first ride of its latest unbroken run |
+| `ftp_check` | `low` when `est_ftp` is more than 5% above `ftp_used` (a ride proved the FTP too low); `high` when `ftp_used` is more than 10% above `est_ftp` and has been in use for 6 weeks or more; `unproven` when it is that far above but newer. The estimate comes from rides that may not have been all-out, so it is a floor: it can prove an FTP too low, but a newly set higher FTP isn't called too high until 6 weeks pass with no ride to back it |
+| `ftp_stale` | 1 when `ftp_check` is `low` or `high` |
 | `z2_min` | Zone 2 minutes by heart rate (65–75% of max) on rides plus heart rate recordings. Until a max heart rate is set, rides count zone 2 by power (`z2_s`) |
 | `best_180s_w`, `best_1200s_w` | Best 3-minute and 20-minute average power that week |
 
@@ -70,7 +72,7 @@ Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/m
 | `vascular_age` | Mean vascular age, Withings' estimate from pulse wave velocity (type 155) |
 | `eda_score` | Mean electrodermal activity score of the feet (type 196) |
 | `bmr_kcal`, `metabolic_age` | Mean basal metabolic rate and metabolic age (types 226, 227) |
-| `bp_sys`, `bp_dia` | Mean systolic and diastolic blood pressure (types 10, 9) |
+| `bp_sys`, `bp_dia` | Mean systolic and diastolic blood pressure (types 10, 9). The Trends page's Blood pressure section works from each reading instead (`/api/body/measures`): averages for the range, mornings (before noon) and evenings (from 5 pm), each reading over time, and a systolic-by-diastolic chart, all against the 2025 AHA/ACC categories (normal < 120 and < 80; elevated 120–129 and < 80; stage 1 130–139 or 80–89; stage 2 ≥ 140 or ≥ 90; a reading takes the higher of its two numbers' categories) |
 
 ## Sleep (Oura)
 

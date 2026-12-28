@@ -82,12 +82,27 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(metrics.ride_hr([(t, 160.0, None) for t in range(n)], 168, n)["hr_band"], None)
 
     def test_estimated_ftp_and_stale_flag(self):
+        # A new FTP above the estimate is unproven, not stale: the estimate is only a floor.
         ride(self.conn, "r1", "2026-12-09", 267, [200.0] * 1800)
         wk = metrics.weekly(self.conn, "2026-12-13")[0]
-        self.assertEqual((wk["best_1200s_w"], wk["est_ftp"], wk["ftp_used"], wk["ftp_stale"]), (200.0, 190, 267, 1))
-        server.put_setting(self.conn, "ftp", 200)
-        wk = metrics.weekly(self.conn, "2026-12-13")[0]
-        self.assertEqual((wk["ftp_used"], wk["ftp_stale"]), (200.0, 0))
+        self.assertEqual((wk["best_1200s_w"], wk["est_ftp"], wk["ftp_used"], wk["ftp_check"], wk["ftp_stale"], wk["ftp_since"]),
+                         (200.0, 190, 267, "unproven", 0, "2026-12-09"))
+        # Six weeks on the same FTP with nothing near it: now it looks too high.
+        ride(self.conn, "r2", "2027-01-20", 267, [200.0] * 1800)
+        last = metrics.weekly(self.conn, "2027-01-24")[-1]
+        self.assertEqual((last["ftp_check"], last["ftp_stale"], last["ftp_since"]), ("high", 1, "2026-12-09"))
+        # A new, lower FTP restarts the clock.
+        ride(self.conn, "r3", "2027-01-22", 224, [190.0] * 1800)
+        last = metrics.weekly(self.conn, "2027-01-24")[-1]
+        self.assertEqual((last["ftp_used"], last["ftp_check"], last["ftp_since"]), (224, "unproven", "2027-01-22"))
+        # A 20 minutes well above the FTP in use proves it too low.
+        ride(self.conn, "r4", "2027-01-23", 224, [260.0] * 1800)
+        last = metrics.weekly(self.conn, "2027-01-24")[-1]
+        self.assertEqual((last["est_ftp"], last["ftp_check"], last["ftp_stale"]), (247, "low", 1))
+        # A fixed FTP in Settings is judged the same way: 250 against an estimate of 247 is fine.
+        server.put_setting(self.conn, "ftp", 250)
+        last = metrics.weekly(self.conn, "2027-01-24")[-1]
+        self.assertEqual((last["ftp_used"], last["ftp_check"]), (250.0, None))
 
 
 if __name__ == "__main__":

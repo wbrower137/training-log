@@ -44,7 +44,10 @@ BAND_LAG_S = 120              # ... (heart rate lags power, so it's compared wit
 BAND_MIN_S = 300              # ... with at least 5 minutes in the band
 EST_FTP = 0.95                # estimated FTP = 95% of the best 20-minute power ...
 EST_FTP_WEEKS = 6             # ... over the last 6 weeks
-FTP_STALE = 1.10              # the FTP in use is stale when it's more than 10% above the estimate
+FTP_STALE = 1.10              # the FTP in use looks too high when it's more than 10% above the estimate ...
+FTP_SETTLE_DAYS = 42          # ... and has been in use this long; a newer FTP isn't judged yet, because the
+                              # estimate is only a floor until a hard 20 minutes has been ridden
+FTP_LOW = 1.05                # the FTP in use is too low when the estimate is more than 5% above it
 STALL_WEEKS = 6
 
 GROUPS = {
@@ -238,7 +241,7 @@ def weekly(conn, through=None):
                         **{f"pain_{p}": 0 for p in PAIN_SITES}, "pain_other": 0,
                         "rides": 0, "ride_min": 0, "vo2_sessions": 0, "vo2_min": 0, "z2_min": 0,
                         "ride_z2_min": 0, "ride_z2_pwr_min": 0, "ride_hard_min": 0, "ride_kj": 0,
-                        "ride_ef": None, "ride_hr_band": None, "ride_drift": None, "ftp_used": None, "est_ftp": None, "ftp_stale": 0,
+                        "ride_ef": None, "ride_hr_band": None, "ride_drift": None, "ftp_used": None, "est_ftp": None, "ftp_stale": 0, "ftp_check": None, "ftp_since": None,
                         "hr_sessions": 0, "hr_min": 0, "hr_z2_min": 0,
                         "best_180s_w": None, "best_1200s_w": None,
                         "weigh_ins": 0, "bp_readings": 0, **{k: None for k in BODY_COLS},
@@ -273,7 +276,13 @@ def weekly(conn, through=None):
 
     max_hr = hr.setting_max_hr(conn)
     per_week = {}
-    for r in rides(conn):
+    all_rides = rides(conn)
+    # When each FTP came into use: the first ride of the latest unbroken run with that value.
+    ftp_runs = []
+    for r in all_rides:
+        if r["ftp_used"] and (not ftp_runs or ftp_runs[-1][1] != r["ftp_used"]):
+            ftp_runs.append((r["local_date"], r["ftp_used"]))
+    for r in all_rides:
         if not r["local_date"] or (r["duration_s"] or 0) < RIDE_MIN_S:
             continue
         row = wk(r["local_date"])
@@ -348,7 +357,22 @@ def weekly(conn, through=None):
             row[col] = None if m is None else round(m, dp)
         best = [r["best_1200s_w"] for r in rows[max(0, i - EST_FTP_WEEKS + 1):i + 1] if r["best_1200s_w"]]
         row["est_ftp"] = round(EST_FTP * max(best)) if best else None
-        row["ftp_stale"] = int(bool(row["ftp_used"] and row["est_ftp"] and row["ftp_used"] > FTP_STALE * row["est_ftp"]))
+        # The estimate comes from rides that may not have been all-out, so it is a floor. Above the
+        # FTP in use it proves the FTP too low; below, it only says the FTP is unproven, and calls it
+        # too high once that FTP has been in use for FTP_SETTLE_DAYS without a ride to back it.
+        wk_end = (date.fromisoformat(row["week"]) + timedelta(days=6)).isoformat()
+        since = next((d for d, f in reversed(ftp_runs) if d <= wk_end), None)
+        row["ftp_since"] = since
+        f, e = row["ftp_used"], row["est_ftp"]
+        check = None
+        if f and e:
+            if e > FTP_LOW * f:
+                check = "low"
+            elif f > FTP_STALE * e:
+                settled = since and (date.fromisoformat(wk_end) - date.fromisoformat(since)).days >= FTP_SETTLE_DAYS
+                check = "high" if settled else "unproven"
+        row["ftp_check"] = check
+        row["ftp_stale"] = int(check in ("high", "low"))
         # The week against the week plan (settings `weekplan`; the app's default plan until one is saved).
         row["minimum_week"] = int(row["strength_sessions"] >= plan["lifts"] and row["rides"] >= plan["rides"])
         row["full_week"] = int(row["minimum_week"] and row["ride_min"] >= plan["ride_min"])

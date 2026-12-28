@@ -241,6 +241,11 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .tile b{font:700 26px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
 .tile b small{margin-left:4px;font:600 12px "Source Sans 3",sans-serif;color:var(--muted)}
 .tile span{font-size:13px;color:var(--muted);line-height:1.25}
+.bpcat{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)!important}
+.bpcat i,.bplegend i{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none}
+.bplegend{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.bplegend span{display:flex;align-items:center;gap:6px}
+.bplegend b{color:var(--ink)}
 .soon{border-style:dashed;background:transparent}
 .soon ul{margin:4px 0 0;padding-left:18px;display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .soon li b{color:var(--ink);font:600 14px/1.3 "Source Sans 3",sans-serif}
@@ -1531,6 +1536,139 @@ const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : nul
 const r1 = (x) => (x == null ? '—' : Math.abs(x) >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10));
 const wkLabel = (k) => 'Week of ' + new Date(k + 'T12:00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: k.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'});
 
+// ======== Blood pressure: every reading from the Withings cuff, against the 2025 AHA/ACC categories ========
+// A reading whose two numbers fall in different categories takes the higher one. The guideline
+// classifies by the average of readings over several days, not by any single reading.
+const BP_CATS = [
+  {name: 'Normal', range: 'under 120 and under 80', col: '#2e9e5b'},
+  {name: 'Elevated', range: '120–129 and under 80', col: '#c9a400'},
+  {name: 'Stage 1', range: '130–139 or 80–89', col: '#e07a1f'},
+  {name: 'Stage 2', range: '140 or more, or 90 or more', col: '#d0392f'},
+  {name: 'Very high', range: 'over 180, or over 120', col: '#7d1626'},
+];
+const bpCat = (s, d) => (s > 180 || d > 120 ? 4 : s >= 140 || d >= 90 ? 3 : s >= 130 || d >= 80 ? 2 : s >= 120 ? 1 : 0);
+const BP_RANGES = [[14, '14 days'], [30, '30 days'], [90, '90 days'], [365, '1 year']];
+let bpRange = lsGet('gymlog-bp-range') || 14;
+const bpPart = (h) => (h < 12 ? 'morning' : h >= 17 ? 'evening' : 'midday');
+
+function renderBP(sec) {
+  const key = 'bp';
+  if (!fresh(key, 300000)) fetchRemote(key, 'body/measures?since=' + addDays(today, -366));
+  const R = remote[key] || {};
+  if (!R.data) return;
+  const all = R.data.filter((g) => g.bp_sys != null && g.bp_dia != null)
+    .map((g) => { const t = new Date(g.measured_at * 1000); return {t, day: g.local_date, s: Math.round(g.bp_sys), d: Math.round(g.bp_dia), hr: g.heart_rate != null ? Math.round(g.heart_rate) : null, part: bpPart(t.getHours())}; })
+    .sort((a, b) => a.t - b.t);
+  if (!all.length) return;
+  const bp = sec('Blood pressure');
+  const chips = el('div', {class: 'pchips', role: 'group', 'aria-label': 'Blood pressure range'});
+  for (const [k, t] of BP_RANGES) chips.append(el('button', {type: 'button', 'aria-pressed': String(bpRange === k), text: t, onclick: () => { bpRange = k; lsSet('gymlog-bp-range', k); render(); }}));
+  const from = addDays(today, -(bpRange - 1));
+  const rs = all.filter((x) => x.day >= from);
+  const mean = (xs, k) => Math.round(xs.reduce((a, x) => a + x[k], 0) / xs.length);
+  const avgTile = (xs, label) => {
+    if (!xs.length) return tile('—', '', label);
+    const s = mean(xs, 's'), d = mean(xs, 'd'), c = BP_CATS[bpCat(s, d)];
+    return el('div', {class: 'tile'}, el('b', {}, s + '/' + d, el('small', {text: 'mmHg'})),
+      el('span', {class: 'bpcat'}, el('i', {style: 'background:' + c.col}), c.name), el('span', {text: label + ' · ' + xs.length + ' readings'}));
+  };
+  const days = new Set(rs.map((x) => x.day)).size;
+  bp.append(el('div', {class: 'tiles'},
+    avgTile(rs, 'Average, last ' + bpRange + ' days'),
+    avgTile(rs.filter((x) => x.part === 'morning'), 'Mornings (before noon)'),
+    avgTile(rs.filter((x) => x.part === 'evening'), 'Evenings (from 5 pm)'),
+    tile(days, 'days', rs.length + ' readings in the last ' + bpRange + ' days')));
+  bp.append(chips);
+  if (!rs.length) { bp.append(el('p', {class: 'meta', text: 'No readings in this range. The latest was on ' + fmtDay(all[all.length - 1].day) + '.'})); return; }
+  bp.append(bpTimeChart(rs, from));
+  bp.append(bpGrid(rs));
+  bp.append(el('div', {class: 'bplegend'}, ...BP_CATS.map((c) => el('span', {}, el('i', {style: 'background:' + c.col}), el('b', {text: c.name}), ' ' + c.range))));
+  const tbl = el('details', {class: 'card'}, el('summary', {text: 'Every reading (' + rs.length + ')'}));
+  const t = el('table', {class: 'wplan'});
+  t.append(el('tr', {}, ...['When', 'mmHg', 'Pulse', ''].map((h) => el('th', {text: h}))));
+  for (const x of [...rs].reverse()) {
+    const c = BP_CATS[bpCat(x.s, x.d)];
+    t.append(el('tr', {}, el('td', {text: fmtDay(x.day) + ' ' + x.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}), el('td', {text: x.s + '/' + x.d}),
+      el('td', {text: x.hr != null ? String(x.hr) : '—'}), el('td', {}, el('span', {class: 'bpcat'}, el('i', {style: 'background:' + c.col}), c.name))));
+  }
+  tbl.append(t);
+  bp.append(tbl);
+  bp.append(el('p', {class: 'meta', text: 'Categories from the 2025 AHA/ACC guideline; a reading takes the higher of its two numbers’ categories. The guideline classifies blood pressure by the average over several days, not by any one reading, and your clinician interprets it. A single reading over 180/120: rest and retest after a few minutes; get emergency care if it comes with chest pain, shortness of breath, or signs of stroke. If a reading doesn’t show up here, check in the Withings app that it was assigned to you.'}));
+}
+
+// Each reading over time: systolic above, diastolic below, coloured by the reading's category.
+// Filled dots are mornings, open dots evenings; dashed lines mark the category boundaries.
+function bpTimeChart(rs, from) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = Math.max(300, Math.min(640, main.clientWidth - 30)), H = 210, m = {t: 10, r: 34, b: 22, l: 34};
+  const t0 = new Date(from + 'T00:00').getTime(), t1 = Math.max(Date.now(), rs[rs.length - 1].t.getTime() + 3600e3);
+  const lo = Math.min(60, ...rs.map((x) => x.d)) - 5, hi = Math.max(150, ...rs.map((x) => x.s)) + 8;
+  const X = (t) => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r), Y = (v) => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Blood pressure readings over time; the table below lists every one');
+  const mk = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+  for (const [v, ci] of [[120, 1], [130, 2], [140, 3], [80, 2], [90, 3]]) {
+    if (v <= lo || v >= hi) continue;
+    mk('line', {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: BP_CATS[ci].col, 'stroke-dasharray': '4 3', 'stroke-width': '1', 'stroke-opacity': '0.8'});
+    mk('text', {x: W - m.r + 3, y: Y(v) + 3.5, 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.6'}, String(v));
+  }
+  const days = Math.round((t1 - t0) / 864e5), step = days <= 16 ? 2 : days <= 35 ? 7 : days <= 100 ? 14 : 60;
+  for (let i = 0; i <= days; i += step) { const tt = t0 + i * 864e5; mk('text', {x: X(tt), y: H - 6, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.6'}, new Date(tt).toLocaleDateString([], {month: 'short', day: 'numeric'})); }
+  for (const k of ['s', 'd']) {
+    mk('polyline', {points: rs.map((x) => X(x.t.getTime()).toFixed(1) + ',' + Y(x[k]).toFixed(1)).join(' '), fill: 'none', stroke: 'currentColor', 'stroke-opacity': '0.25', 'stroke-width': '1.2'});
+    mk('text', {x: m.l + 2, y: Y(k === 's' ? hi - 4 : lo + 10), 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.7'}, k === 's' ? 'Systolic' : 'Diastolic');
+  }
+  const dots = [];
+  for (const x of rs) {
+    const c = BP_CATS[bpCat(x.s, x.d)].col, fill = x.part === 'evening' ? 'var(--card)' : c;
+    for (const k of ['s', 'd']) dots.push(mk('circle', {cx: X(x.t.getTime()), cy: Y(x[k]), r: '4.2', fill, stroke: c, 'stroke-width': '2'}));
+  }
+  const wrap = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'Each reading'}), el('span', {class: 'meta', text: 'filled: morning · open: evening'})), el('div', {class: 'chart'}, svg));
+  const readout = el('div', {class: 'readout', 'aria-live': 'polite', text: 'Tap a reading to see it.'});
+  const pick = (e) => {
+    const box = svg.getBoundingClientRect(), px = (e.clientX - box.left) * W / box.width;
+    let best = null;
+    for (const x of rs) { const dx = Math.abs(X(x.t.getTime()) - px); if (!best || dx < best.dx) best = {dx, x}; }
+    if (!best) return;
+    const x = best.x;
+    readout.textContent = fmtDay(x.day) + ' ' + x.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + x.s + '/' + x.d + ' mmHg' + (x.hr != null ? ' · pulse ' + x.hr : '') + ' · ' + BP_CATS[bpCat(x.s, x.d)].name;
+  };
+  svg.addEventListener('pointerdown', pick); svg.addEventListener('pointermove', pick);
+  wrap.append(readout);
+  return wrap;
+}
+
+// The category chart: systolic up, diastolic across, the coloured regions are the categories.
+function bpGrid(rs) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = Math.max(300, Math.min(640, main.clientWidth - 30)), H = 230, m = {t: 8, r: 8, b: 26, l: 36};
+  // Zoomed on where readings usually fall; widens to take in any reading outside it.
+  const dLo = Math.min(55, ...rs.map((x) => x.d - 4)), dHi = Math.max(105, ...rs.map((x) => x.d + 4));
+  const sLo = Math.min(95, ...rs.map((x) => x.s - 5)), sHi = Math.max(165, ...rs.map((x) => x.s + 6));
+  const X = (v) => m.l + (v - dLo) / (dHi - dLo) * (W - m.l - m.r), Y = (v) => H - m.b - (v - sLo) / (sHi - sLo) * (H - m.t - m.b);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Readings placed by systolic and diastolic pressure on the blood pressure categories');
+  const mk = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+  const rect = (d0, d1, s0, s1, ci) => mk('rect', {x: X(d0), y: Y(s1), width: X(d1) - X(d0), height: Y(s0) - Y(s1), fill: BP_CATS[ci].col, 'fill-opacity': '0.32'});
+  rect(dLo, dHi, sLo, sHi, 3);              // stage 2 everywhere, then the lower categories over it
+  if (sHi > 180) rect(dLo, dHi, 180, sHi, 4);
+  if (dHi > 120) rect(120, dHi, sLo, sHi, 4);
+  rect(dLo, 90, sLo, 140, 2); rect(dLo, 80, sLo, 130, 1); rect(dLo, 80, sLo, 120, 0);
+  for (const v of [60, 70, 80, 90, 100, 120]) if (v > dLo && v < dHi) mk('text', {x: X(v), y: H - 12, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.65'}, String(v));
+  mk('text', {x: (m.l + W - m.r) / 2, y: H - 1, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.65'}, 'diastolic');
+  for (const v of [100, 110, 120, 130, 140, 150, 160, 180]) if (v > sLo && v < sHi) mk('text', {x: m.l - 4, y: Y(v) + 3.5, 'text-anchor': 'end', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.65'}, String(v));
+  // region names in corners the dots rarely reach
+  for (const [x, y, t] of [[dLo + 1.5, sLo + 3, 'Normal'], [dLo + 1.5, 122.5, 'Elevated'], [81, sLo + 3, 'Stage 1'], [91, sLo + 3, 'Stage 2']]) mk('text', {x: X(x), y: Y(y), 'font-size': '11', 'font-weight': '700', fill: 'currentColor', 'fill-opacity': '0.6'}, t);
+  rs.forEach((x, i) => mk('circle', {cx: X(Math.min(dHi, x.d)), cy: Y(Math.min(sHi, x.s)), r: i === rs.length - 1 ? '5.5' : '4', fill: x.part === 'evening' ? 'var(--card)' : 'currentColor', stroke: 'currentColor', 'stroke-width': '1.6', 'fill-opacity': '0.85'}));
+  const s = Math.round(rs.reduce((a, x) => a + x.s, 0) / rs.length), d = Math.round(rs.reduce((a, x) => a + x.d, 0) / rs.length);
+  const ax = X(d), ay = Y(s);
+  mk('path', {d: `M${ax - 9},${ay}H${ax + 9}M${ax},${ay - 9}V${ay + 9}`, stroke: 'var(--card)', 'stroke-width': '6'});
+  mk('path', {d: `M${ax - 9},${ay}H${ax + 9}M${ax},${ay - 9}V${ay + 9}`, stroke: 'currentColor', 'stroke-width': '2.4'});
+  return el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'By category'}), el('span', {class: 'meta', text: '+ is the average · largest dot is the latest'})), el('div', {class: 'chart'}, svg));
+}
+
 function tile(value, unit, label) {
   return el('div', {class: 'tile'}, el('b', {}, String(value), unit ? el('small', {text: unit}) : null), el('span', {text: label}));
 }
@@ -1672,7 +1810,13 @@ function renderDashPage() {
     tile(per('z2_min'), 'min/wk', 'Zone 2 by heart rate'),
     tile(ef ? ef.ride_ef.toFixed(2) : '—', 'W/bpm', 'Efficiency, latest week'),
     tile(est ? String(est.est_ftp) : '—', 'W', 'Estimated FTP' + (est && est.ftp_used ? ' (in use: ' + Math.round(est.ftp_used) + ')' : ''))));
-  if (est && est.ftp_stale) cy.append(el('div', {class: 'tile soon'}, el('span', {}, el('b', {text: 'FTP looks stale. '}), 'Zones are set from ' + Math.round(est.ftp_used) + ' W, more than 10% above the ' + est.est_ftp + ' W your best 20 minutes of the last 6 weeks suggests. Power-zone classes will feel harder than their zones say. Retest, or set FTP in More › Settings.')));
+  // FTP check (forge/metrics.py): the estimate is a floor, so only 'low' and a long-standing 'high' warn.
+  const chk = est && (est.ftp_check || (est.ftp_stale ? 'high' : null));
+  const fu = est && est.ftp_used ? Math.round(est.ftp_used) : null, since = est && est.ftp_since ? fmtDay(est.ftp_since) : null;
+  const where = ftp ? ' (More › Settings has it fixed at ' + ftp + ' W, which overrides the bike’s)' : '';
+  if (chk === 'low') cy.append(el('div', {class: 'tile soon'}, el('span', {}, el('b', {text: 'FTP looks too low. '}), 'Your best 20 minutes of the last 6 weeks puts it at ' + est.est_ftp + ' W or more, above the ' + fu + ' W in use' + where + '. Power-zone classes will feel easier than their zones say.')));
+  else if (chk === 'high') cy.append(el('div', {class: 'tile soon'}, el('span', {}, el('b', {text: 'FTP may be too high. '}), fu + ' W has been in use since ' + since + where + ', and in that time no ride has backed it: the best 20 minutes suggests ' + est.est_ftp + ' W. A 20-minute test would settle it.')));
+  else if (chk === 'unproven') cy.append(el('p', {class: 'meta', text: 'FTP ' + fu + ' W, in use since ' + since + where + '. Recent rides show at least ' + est.est_ftp + ' W; they weren’t all-out, so that’s a floor, not a verdict. Nothing to do unless you want a measured number from a 20-minute test.'}));
   cy.append(weekChart(rows, (r) => r.ride_min || 0, {title: 'Ride time', unit: 'min', bars: true, extra: (r) => ' · ' + (r.rides || 0) + ' rides · ' + (r.ride_kj || 0) + ' kJ'}));
   cy.append(weekChart(rows, (r) => r.z2_min || 0, {title: 'Zone 2 time (heart rate)', unit: 'min', bars: true, target: 150, note: 'Minutes at 65–75% of max heart rate, on rides and Cardio recordings (by power until a max heart rate is set). Dashed line: 150 min a week.', extra: (r) => ' · by power it would be ' + (r.ride_z2_pwr_min || 0) + (r.hr_z2_min ? ' · ' + r.hr_z2_min + ' from recordings' : '')}));
   cy.append(weekChart(rows, (r) => r.ride_hard_min || 0, {title: 'Hard riding (HR zone 3 and up)', unit: 'min', bars: true, extra: (r) => ' · VO2 by power ' + (r.vo2_min || 0) + ' min'}));
@@ -1710,6 +1854,8 @@ function renderDashPage() {
     sl.append(weekChart(rows, (r) => r.readiness, {title: 'Readiness (Oura)', unit: '', h: 96, dp: 0}));
     sl.append(weekChart(rows, (r) => r.breath, {title: 'Breathing rate overnight', unit: '/min', h: 96, dp: 1}));
   }
+
+  renderBP(sec);
 
   // Body (Withings scale)
   const bo = sec('Body');
@@ -1755,7 +1901,7 @@ function renderDashPage() {
   bo.append(el('p', {class: 'meta', text: 'Composition comes from bioimpedance, which shifts with hydration, skin moisture and time of day. Weighing at the same point in your routine keeps the trend comparable even if the absolute numbers are off; read it over weeks, not single readings.'}));
   sub('Heart and vessels');
   bo.append(weekChart(rows, (r) => r.vascular_age, {title: 'Vascular age', unit: 'years', h: 96, dp: 1, note: 'Withings’ estimate from pulse wave velocity (arterial stiffness), relative to its users of your age.'}));
-  if (rows.some((r) => r.bp_sys != null)) bo.append(weekChart(rows, (r) => r.bp_sys, {title: 'Blood pressure (systolic)', unit: 'mmHg', h: 96, dp: 0, extra: (r) => (r.bp_dia != null ? ' / ' + Math.round(r.bp_dia) + ' diastolic' : '') + ' · ' + (r.bp_readings || 0) + ' readings'}));
+  if (rows.some((r) => r.bp_sys != null)) bo.append(el('p', {class: 'meta', text: 'Blood pressure has its own section, reading by reading.'}));
   sub('Nerves and metabolism');
   bo.append(weekChart(rows, (r) => r.eda_score, {title: 'Electrodermal activity score', unit: '', h: 96, dp: 0, note: 'Sweat-gland response in the soles of the feet; a wellness indicator that varies with conditions at the time.'}));
   bo.append(weekChart(rows, (r) => r.bmr_kcal, {title: 'Basal metabolic rate', unit: 'kcal/day', h: 96, dp: 0}));
@@ -1770,6 +1916,9 @@ function renderDashPage() {
 // % of your max heart rate. Power is smoothed over 5 s for drawing; time in zone uses 1-second values.
 const PZ = [[0, 0.55], [0.55, 0.75], [0.75, 0.9], [0.9, 1.05], [1.05, 1.2], [1.2, 1.5], [1.5, 9]];
 const HZ = [[0, 0.65], [0.65, 0.75], [0.75, 0.85], [0.85, 0.95], [0.95, 9]];
+// Peloton's own zone colours (power zones as PZP draws them; heart-rate zones as the Peloton app does).
+const PZ_COL = ['#9268c6', '#67acf8', '#84fcf2', '#80eb5c', '#feff7e', '#efa349', '#c0374d'];
+const HZ_COL = ['#6bdfb4', '#a5e64c', '#f7cd53', '#f2a759', '#eb564f'];
 let rideOpen = null, rideHr = (lsGet('gymlog-ride-hr') ?? true);
 function openRide(r) { rideOpen = r; go('ride'); }
 const zoneOf = (v, base, Z) => { const f = v / base; for (let i = 0; i < Z.length; i++) if (f < Z[i][1]) return i + 1; return Z.length; };
@@ -1783,29 +1932,29 @@ function zonePanel(pts, dur, opts) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', opts.label);
   const mk = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
-  // Zone bands: one hue, darker as the zone gets harder; labels on the left.
+  // Zone bands in Peloton's colours, solid as on the bike, so the line is drawn dark in both themes.
   opts.zones.forEach(([a, b], i) => {
     const y0 = Math.max(opts.lo, a * opts.base), y1 = Math.min(opts.hi, b * opts.base);
     if (y1 <= opts.lo || y0 >= opts.hi) return;
-    mk('rect', {x: m.l, y: Y(y1), width: W - m.l - m.r, height: Math.max(0, Y(y0) - Y(y1)), fill: 'var(--red)', 'fill-opacity': String(0.04 + i * (0.26 / (opts.zones.length - 1)))});
-    if (Y(y0) - Y(y1) >= 11) mk('text', {x: m.l + 4, y: Y(y1) + 11, 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.7'}, 'Z' + (i + 1));
+    mk('rect', {x: m.l, y: Y(y1), width: W - m.l - m.r, height: Math.max(0, Y(y0) - Y(y1)), fill: opts.colors[i], 'fill-opacity': '0.9'});
+    if (Y(y0) - Y(y1) >= 11) mk('text', {x: m.l + 4, y: Y(y1) + 11, 'font-size': '10', 'font-weight': '700', fill: '#14213d', 'fill-opacity': '0.8'}, 'Z' + (i + 1));
     mk('text', {x: m.l - 4, y: Y(y0) + 4, 'text-anchor': 'end', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.55'}, String(Math.round(y0)));
   });
   const seg = [];
   for (const [t, v] of pts) if (v != null) seg.push(X(t).toFixed(1) + ',' + Y(Math.max(opts.lo, Math.min(opts.hi, v))).toFixed(1));
-  mk('polyline', {points: seg.join(' '), fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linejoin': 'round'});
+  mk('polyline', {points: seg.join(' '), fill: 'none', stroke: '#14213d', 'stroke-width': '2', 'stroke-linejoin': 'round'});
   if (opts.axis) for (let t = 0; t <= dur; t += dur > 3600 ? 900 : dur > 1800 ? 600 : 300) mk('text', {x: X(t), y: H - 5, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.6'}, mmss(t));
-  const cross = mk('line', {y1: m.t, y2: H - m.b, stroke: 'currentColor', 'stroke-opacity': '0.6', 'stroke-width': '1', visibility: 'hidden'});
+  const cross = mk('line', {y1: m.t, y2: H - m.b, stroke: '#14213d', 'stroke-opacity': '0.8', 'stroke-width': '1.5', visibility: 'hidden'});
   svg.tAt = (e) => { const box = svg.getBoundingClientRect(); return Math.max(0, Math.min(dur, (((e.clientX - box.left) * W / box.width) - m.l) / (W - m.l - m.r) * dur)); };
   svg.mark = (t) => { cross.setAttribute('x1', X(t)); cross.setAttribute('x2', X(t)); cross.setAttribute('visibility', 'visible'); };
   return svg;
 }
 
-function zoneBars(title, secs, names) {
+function zoneBars(title, secs, names, colors) {
   const tot = secs.reduce((a, b) => a + b, 0) || 1;
   const card = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: title})));
   secs.forEach((s, i) => card.append(el('div', {class: 'wbar zb'}, el('span', {text: names[i]}),
-    el('div', {class: 'track'}, el('div', {class: 'fill', style: 'width:' + Math.round(s / tot * 100) + '%;opacity:' + (0.35 + 0.65 * i / (secs.length - 1))})),
+    el('div', {class: 'track'}, el('div', {class: 'fill', style: 'width:' + Math.round(s / tot * 100) + '%;' + (colors ? 'background:' + colors[i] : 'opacity:' + (0.35 + 0.65 * i / (secs.length - 1)))})),
     el('b', {text: mmss(s) + ' · ' + Math.round(s / tot * 100) + '%'}))));
   return card;
 }
@@ -1837,14 +1986,14 @@ function renderRidePage() {
   const card = el('article', {class: 'card pcard'});
   if (base) {
     const pmax = Math.max(base * 1.6, ...sm.map((x) => x[1] || 0)) * 1.04;
-    const ps = zonePanel(sm, dur, {h: 170, lo: 0, hi: pmax, base, zones: PZ, label: 'Power over the ride with power zones', axis: !(hasHr && rideHr)});
+    const ps = zonePanel(sm, dur, {h: 170, lo: 0, hi: pmax, base, zones: PZ, colors: PZ_COL, label: 'Power over the ride with power zones', axis: !(hasHr && rideHr)});
     card.append(el('div', {class: 'phd'}, el('b', {text: 'Power'}), el('span', {class: 'meta', text: 'zones: % of FTP ' + base})), el('div', {class: 'chart'}, ps));
     panels.push(ps);
   }
   if (hasHr && rideHr && maxHr) {
     const hv = rows.map((x) => x[3]).filter(Boolean);
     const lo = Math.max(40, Math.min(...hv) - 8), hi = Math.max(Math.max(...hv) + 5, maxHr * 0.9);
-    const hs = zonePanel(rows.map((x) => [x[0], x[3]]), dur, {h: 130, lo, hi, base: maxHr, zones: HZ, label: 'Heart rate over the ride with heart-rate zones', axis: true});
+    const hs = zonePanel(rows.map((x) => [x[0], x[3]]), dur, {h: 130, lo, hi, base: maxHr, zones: HZ, colors: HZ_COL, label: 'Heart rate over the ride with heart-rate zones', axis: true});
     card.append(el('div', {class: 'phd'}, el('b', {text: 'Heart rate'}), el('span', {class: 'meta', text: 'zones: % of max HR ' + maxHr})), el('div', {class: 'chart'}, hs));
     panels.push(hs);
   }
@@ -1862,12 +2011,12 @@ function renderRidePage() {
   if (base) {
     const pz = PZ.map(() => 0);
     for (const x of rows) if (x[1] != null) pz[zoneOf(x[1], base, PZ) - 1]++;
-    main.append(zoneBars('Time in power zones', pz, ['Z1 recovery', 'Z2 endurance', 'Z3 tempo', 'Z4 threshold', 'Z5 VO2 max', 'Z6 anaerobic', 'Z7 sprint']));
+    main.append(zoneBars('Time in power zones', pz, ['Z1 recovery', 'Z2 endurance', 'Z3 tempo', 'Z4 threshold', 'Z5 VO2 max', 'Z6 anaerobic', 'Z7 sprint'], PZ_COL));
   }
   if (hasHr && maxHr) {
     const hz = HZ.map(() => 0);
     for (const x of rows) if (x[3]) hz[zoneOf(x[3], maxHr, HZ) - 1]++;
-    main.append(zoneBars('Time in heart-rate zones', hz, ['Z1', 'Z2', 'Z3', 'Z4', 'Z5']));
+    main.append(zoneBars('Time in heart-rate zones', hz, ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'], HZ_COL));
   }
 }
 
