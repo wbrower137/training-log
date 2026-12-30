@@ -34,7 +34,8 @@ for k in ("RouteAll", "ExitNodeID", "AdvertiseRoutes", "AdvertiseTags", "RunSSH"
 
 sec "tailscale serve and funnel"
 tailscale serve status 2>&1 | sed 's/^/  /'
-tailscale funnel status 2>&1 | sed 's/^/  /'
+echo "-- on the public internet (Funnel):"
+tailscale serve status --json 2>/dev/null | python3 -c 'import json,sys; d=json.loads(sys.stdin.read() or "{}"); f=[k for k,v in (d.get("AllowFunnel") or {}).items() if v]; print("  " + (", ".join(f) if f else "nothing"))'
 
 sec "tailscale: the rest of the tailnet"
 tailscale status --json 2>/dev/null | python3 -c '
@@ -46,8 +47,10 @@ for p in (d.get("Peer") or {}).values():
 '
 
 sec "listening ports (0.0.0.0 or [::] means every network, including the tailnet)"
-S ss -tlnpH | awk '{print $4, $6}' | sort -u
-ss -tlnH | awk '{print $4}' | sort -u | sed 's/^/  any process: /'
+echo "-- TCP:"
+S ss -tlnpH | awk '{print "  " $4, $6}' | sort -u
+echo "-- UDP (cups-browsed on 631 has had remote-code bugs):"
+S ss -ulnpH | awk '{print "  " $4, $6}' | sort -u
 
 sec "firewall"
 S ufw status verbose
@@ -102,6 +105,6 @@ for h in ~/training-log/data/*/.git/hooks/*; do
 done
 
 sec "other services on forge"
-systemctl list-units --type=service --state=running --no-pager --plain 2>/dev/null | awk '{print $1}' | grep -Ev '^(systemd-|dbus|getty|user@|cron|rsyslog|polkit|udisks|upower|ModemManager|NetworkManager|wpa_|accounts-daemon|snapd|multipathd|packagekit)' | head -40
+systemctl list-units --type=service --state=running --no-pager --plain --no-legend 2>/dev/null | awk '{print $1}' | grep -Ev '^(systemd-|dbus|getty|user@|cron|rsyslog|polkit|udisks|upower|ModemManager|NetworkManager|wpa_|accounts-daemon|snapd|multipathd|packagekit)' | head -40
 echo
 echo "done. Nothing was changed."
