@@ -97,13 +97,21 @@ UNIT
 }
 
 test_() {
-  docker exec training-log python3 - <<'PY'
+  # -i: without it docker exec doesn't pass the script below to python, which then runs nothing
+  docker inspect training-log >/dev/null 2>&1 || { echo "no container called training-log is running" >&2; exit 1; }
+  docker exec -i training-log python3 - <<'PY'
 import socket
 def try_(host, port):
+    # The rules drop packets, so blocked means a timeout. "Refused" means the packet got there and
+    # nothing was listening: that counts as reachable.
     try:
         socket.create_connection((host, port), timeout=3).close(); return "reachable"
+    except (socket.timeout, TimeoutError):
+        return "blocked (no reply)"
+    except ConnectionRefusedError:
+        return "reachable (got there; nothing listening)"
     except OSError as e:
-        return "blocked (%s)" % type(e).__name__
+        return "blocked (%s)" % (e.strerror or type(e).__name__)
 try:
     socket.getaddrinfo("api.ouraring.com", 443); dns = "works"
 except OSError as e:
@@ -119,6 +127,7 @@ for name, host, port, want in [
 ]:
     got = try_(host, port)
     print(("ok   " if got.startswith(want) else "FAIL ") + f"{name} {host}:{port} {got}")
+print("done")
 PY
 }
 
