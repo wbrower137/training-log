@@ -88,11 +88,11 @@ try {
   assert.equal(mine[0].sets.length, 3);
   assert.equal(w.TL.pending(), 0);
 
-  // Timed set: 3-2-1 count-in on a full-screen timer, which Cancel closes.
+  // Timed set: 5-second count-in on a full-screen timer, which Cancel closes.
   click('#s-farmer-1 .tstart', '▶ Start 0:45 timer');
   assert.equal(d.getElementById('ov').hidden, false);
   assert.equal(d.getElementById('ovLab').textContent, 'Get ready');
-  assert.equal(d.getElementById('ovNum').textContent, '3');
+  assert.equal(d.getElementById('ovNum').textContent, '5');
   click('#ovBtn', 'Cancel');
   assert.equal(d.getElementById('ov').hidden, true);
 
@@ -128,7 +128,7 @@ try {
 
   // Max-effort hold: count-in, then a stopwatch whose Stop fills in the seconds.
   click('#s-hang-1 .tstart', '▶ Start stopwatch');
-  await sleep(4300);
+  await sleep(6300);
   assert.equal(d.getElementById('ovBtn').textContent, 'Stop');
   click('#ovBtn', 'Stop');
   assert.match(d.getElementById('ovNum').textContent, /^0:0[12] ✓$/);
