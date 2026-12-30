@@ -159,6 +159,9 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
 .onum.count{color:var(--accent-ink)}
 .onum.end{color:var(--green);font-size:min(22vw,22vh)}
 .overlay button{min-width:200px;min-height:60px;font-size:22px;font-weight:700}
+.overlay button.stop{width:min(92vw,520px);min-height:min(24vh,180px);font:700 44px/1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;background:var(--accent);color:var(--on-accent);border-radius:24px}
+.overlay button.alt{min-height:48px;font-size:17px;font-weight:600;background:transparent;border:1px solid var(--line);color:var(--muted)}
+.onum.over{color:var(--green)}
 .overlay.flash{animation:pulse .6s 3}
 </style>
 <main id="main" aria-live="polite">
@@ -187,6 +190,7 @@ details.warm summary{min-height:48px;display:flex;align-items:center;font:700 20
   <div class="onum" id="ovNum"></div>
   <div class="olab" id="ovLab" aria-live="polite"></div>
   <button type="button" id="ovBtn">Cancel</button>
+  <button type="button" id="ovAlt" class="alt" hidden>Cancel</button>
 </div>
 
 <style>
@@ -947,8 +951,12 @@ async function closeOut(e) {
   openSession(defaultSession(), true);
 }
 
-// ---- timed sets: 3-2-1, then a big countdown (a stopwatch for max-effort holds) ----
+// ---- timed sets: 5-4-3-2-1, then a big countdown (a stopwatch for max-effort holds) ----
+// Stop ends a timed hold whenever you do: early logs the time actually held; at the target the
+// chime sounds and the clock keeps going, counting the overtime, until you tap Stop. A tap
+// within STOP_GRACE s of the chime logs the target exactly (that's reaction time, not effort).
 const fmtSec = (s) => Math.floor(s / 60) + ':' + pad(s % 60);
+const GET_READY = 5, SWITCH = 5, STOP_GRACE = 3, OVER_MAX = 600;
 let workTick = null, workClose = null;
 function runTimer(ex, n, u) {
   audioOn();
@@ -956,39 +964,59 @@ function runTimer(ex, n, u) {
   clearInterval(restTick); restEnd = 0;
   const d = EX[ex];
   const sec = Math.max(1, Math.round(+u.sec || d.sec || 30));
-  const phases = [{lab: 'Get ready', sec: 3, count: true}];
+  const phases = [{lab: 'Get ready', sec: GET_READY, count: true}];
   if (d.max) phases.push({lab: 'Hold · tap Stop when you let go', up: true});
-  else if (d.side) phases.push({lab: 'Side 1', sec}, {lab: 'Switch sides', sec: 5, count: true}, {lab: 'Side 2', sec});
-  else phases.push({lab: 'Go', sec});
-  const ov = document.getElementById('ov'), num = document.getElementById('ovNum'), lab = document.getElementById('ovLab'), btn = document.getElementById('ovBtn');
+  else if (d.side) phases.push({lab: 'Side 1', sec, work: true}, {lab: 'Switch sides', sec: SWITCH, count: true}, {lab: 'Side 2', sec, work: true});
+  else phases.push({lab: 'Go', sec, work: true});
+  const ov = document.getElementById('ov'), num = document.getElementById('ovNum'), lab = document.getElementById('ovLab'), btn = document.getElementById('ovBtn'), alt = document.getElementById('ovAlt');
   document.getElementById('ovTitle').textContent = d.name + ' · set ' + n;
   ov.classList.remove('flash');
   ov.hidden = false;
-  let i = -1, start = 0, end = 0, shown = null;
+  let i = -1, start = 0, end = 0, shown = null, over = false;
+  const held = [];                      // seconds held in each work phase
   const close = () => {
     clearInterval(workTick); clearTimeout(workClose); workTick = null;
-    ov.hidden = true; btn.onclick = null;
+    ov.hidden = true; btn.onclick = null; alt.onclick = null; alt.hidden = true; btn.className = '';
     render();
     const s = document.getElementById('s-' + ex + '-' + n);
     if (s) s.scrollIntoView({block: 'center'});
   };
-  const complete = (text) => {
+  const complete = (text, note) => {
     clearInterval(workTick); workTick = null;
-    num.className = 'onum end'; num.textContent = text; lab.textContent = 'Now tap Done to log it';
-    sound('chime');
+    num.className = 'onum end'; num.textContent = text; lab.textContent = note || 'Now tap Done to log it';
+    if (!over) sound('chime');
     try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
     void ov.offsetWidth; ov.classList.add('flash');
-    btn.textContent = 'Close'; btn.onclick = close;
-    workClose = setTimeout(close, 3000);
+    btn.className = ''; btn.textContent = 'Close'; btn.onclick = close; alt.hidden = true;
+    workClose = setTimeout(close, 4000);
   };
-  const next = () => {
+  const finish = () => {
+    // one number per set: a two-sided hold logs the weaker side
+    const s = Math.min(...held);
+    u.sec = s;
+    const diff = s - sec;
+    const note = (held.length > 1 ? 'Side 1 ' + fmtSec(held[0]) + ' · side 2 ' + fmtSec(held[1]) + ' · logged the shorter. ' : '') +
+      (diff > 0 ? fmtSec(diff) + ' past the target. ' : diff < 0 ? fmtSec(-diff) + ' short of the target. ' : '') + 'Tap Done to log it';
+    complete(fmtSec(s) + ' ✓', note);
+  };
+  const stopWork = () => {
+    const p = phases[i], el2 = (Date.now() - start) / 1000;
+    // early: the time actually held; just after the chime: the target; later: target + overtime
+    held.push(el2 < p.sec ? Math.max(1, Math.round(el2)) : el2 - p.sec <= STOP_GRACE ? p.sec : Math.round(el2));
+    over = false;
+    next(true);
+  };
+  const next = (stopped) => {
     i++;
-    if (i >= phases.length) return complete('Done ✓');
+    if (i >= phases.length) return held.length ? finish() : complete('Done ✓');
     const p = phases[i];
-    lab.textContent = p.lab; start = Date.now(); end = p.up ? 0 : start + p.sec * 1000; shown = null;
+    lab.textContent = p.lab; start = Date.now(); end = p.up ? 0 : start + p.sec * 1000; shown = null; over = false;
     num.className = 'onum' + (p.count ? ' count' : '');
     if (!p.count) sound('go');
-    if (p.up) { btn.textContent = 'Stop'; btn.onclick = () => { const s = Math.max(1, Math.round((Date.now() - start) / 1000)); u.sec = s; complete(fmtSec(s) + ' ✓'); }; }
+    else if (stopped && p.lab === 'Switch sides') sound('tick');
+    alt.hidden = true; btn.className = '';
+    if (p.up) { btn.className = 'stop'; btn.textContent = 'Stop'; btn.onclick = () => { const s = Math.max(1, Math.round((Date.now() - start) / 1000)); u.sec = s; complete(fmtSec(s) + ' ✓'); }; alt.hidden = false; alt.textContent = 'Cancel'; alt.onclick = close; }
+    else if (p.work) { btn.className = 'stop'; btn.textContent = 'Stop'; btn.onclick = stopWork; alt.hidden = false; alt.textContent = 'Cancel, don’t log'; alt.onclick = close; }
     else { btn.textContent = 'Cancel'; btn.onclick = close; }
   };
   const tick = () => {
@@ -996,7 +1024,21 @@ function runTimer(ex, n, u) {
     if (!p) return;
     if (p.up) { const s = Math.floor((Date.now() - start) / 1000); if (s !== shown) { shown = s; num.textContent = fmtSec(s); } return; }
     const left = Math.ceil((end - Date.now()) / 1000);
-    if (left <= 0) { next(); return tick(); }
+    if (left <= 0) {
+      if (!p.work) { next(); return tick(); }
+      // target reached: chime once, then keep counting the overtime until Stop
+      if (!over) {
+        over = true; sound('chime');
+        try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+        ov.classList.remove('flash'); void ov.offsetWidth; ov.classList.add('flash');
+        num.className = 'onum over';
+        lab.textContent = (p.lab === 'Go' ? 'Target reached' : p.lab + ': target reached') + ' · keep going, or Stop';
+      }
+      const extra = Math.floor((Date.now() - end) / 1000);
+      if (extra > OVER_MAX) { stopWork(); return; }
+      if (extra !== shown) { shown = extra; num.textContent = '+' + fmtSec(extra); }
+      return;
+    }
     if (left !== shown) { shown = left; num.textContent = p.count ? String(left) : fmtSec(left); if (p.count || left <= 3) sound('tick'); }
   };
   clearInterval(workTick); clearTimeout(workClose);
@@ -2179,7 +2221,7 @@ function renderAccent() {
 }
 function renderSound() {
   return el('section', {class: 'gear'}, el('h2', {text: 'Sound'}),
-    el('div', {class: 'meta', text: 'A chime plays when rest ends and when a timed set finishes; the count-in beeps. It plays with the ring switch on silent, and it may pause music or a podcast while it does. When you switch to another app (YouTube, say), the phone pauses this one: the timer keeps the right time, but the chime can’t play until you come back.'}),
+    el('div', {class: 'meta', text: 'A chime plays when rest ends and when a timed set reaches its target; the 5-second count-in beeps. It plays with the ring switch on silent, and it may pause music or a podcast while it does. When you switch to another app (YouTube, say), the phone pauses this one: the timer keeps the right time, but the chime can’t play until you come back.'}),
     el('div', {class: 'tools'}, el('button', {type: 'button', text: '▶ Play the chime', onclick: () => { audioOn(); setTimeout(() => sound('chime'), 80); }})));
 }
 function renderData() {
