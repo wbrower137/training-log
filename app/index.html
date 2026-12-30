@@ -2264,6 +2264,8 @@ function renderStatusPage() {
   conn.append(kv([
     ['Connection', h ? '✓ connected' : H.err ? '✗ can’t reach forge' : 'checking…', h ? 'ok-t' : H.err ? 'bad-t' : ''],
     ['Waiting on this phone', TL.pending() ? TL.pending() + ' session(s)' : 'nothing', TL.pending() ? 'bad-t' : ''],
+    ['You, to Tailscale', h ? (h.you || 'not through Tailscale Serve') : '…'],
+    ['Who may use it', h ? (h.users_locked ? '✓ only the logins in TL_ALLOWED_USERS' : '✗ anyone on your tailnet (set TL_ALLOWED_USERS)') : '…', h ? (h.users_locked ? 'ok-t' : 'bad-t') : ''],
   ]));
   if (TL.pending()) conn.append(el('div', {class: 'tools'}, el('button', {type: 'button', text: 'Send now', onclick: async (e) => { e.target.disabled = true; await TL.flushOutbox(); delete remote.recent; render(); }})));
 

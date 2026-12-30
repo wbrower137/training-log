@@ -33,6 +33,8 @@ API (JSON):
   GET  /api/sleep/nights?since=D        one row per night from Oura (main sleep + daily scores), newest first
 Everything else is served from app/.
 """
+import base64
+import hashlib
 import json
 import urllib.parse
 import mimetypes
@@ -412,6 +414,26 @@ class Jobs:
 
 # ---------- HTTP ----------
 
+# ---------- browser security policy ----------
+# Pages may run only forge's own scripts (plus each page's one inline script, by hash) and talk only to
+# forge: injected code could neither load more code nor reach your LAN or tailnet from the browser.
+# 'wasm-unsafe-eval' lets the camera page's tracker compile its WebAssembly; styles stay inline.
+CSP_NONE = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_SCRIPT_RE = re.compile(rb"<script>(.*?)</script>", re.S)
+_csp_cache = {}
+
+
+def page_csp(body):
+    key = hashlib.sha256(body).hexdigest()
+    if key not in _csp_cache:
+        hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(m).digest()).decode() for m in _SCRIPT_RE.findall(body))
+        _csp_cache[key] = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' " + hashes +
+                           "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:"
+                           "; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; manifest-src 'self'; object-src 'none'"
+                           "; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+    return _csp_cache[key]
+
+
 def make_handler(db_path, jobs):
     app_dir = config.APP_DIR.resolve()
     build = build_info()
@@ -427,7 +449,28 @@ def make_handler(db_path, jobs):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
+            # Other sites may not read these responses or open this app in their window.
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            self.send_header("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=()")
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+            if not self._csp_sent:
+                self.send_header("Content-Security-Policy", CSP_NONE)
             super().end_headers()
+
+        _csp_sent = False
+
+        def _who(self):
+            """(allowed, login). See config.ALLOWED_USERS."""
+            login = (self.headers.get("Tailscale-User-Login") or "").strip().lower()
+            if not config.ALLOWED_USERS:
+                return True, login
+            if login:
+                return login in config.ALLOWED_USERS, login
+            # No login: only forge itself, with no sign of having come through Serve (Serve always sets
+            # X-Forwarded-Host and -Proto), from forge's side of the Docker network.
+            proxied = any(h in self.headers for h in ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Name"))
+            return (not proxied and self.client_address[0] in config.LOCAL_PEERS), login
 
         def _json(self, code, obj):
             body = json.dumps(obj, default=str).encode()
@@ -446,6 +489,8 @@ def make_handler(db_path, jobs):
                     + ("<p><a href='/#settings'>Back to the gym log</a></p>" if link else "") + "</body></html>").encode()
             self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+            self._csp_sent = True
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -456,8 +501,11 @@ def make_handler(db_path, jobs):
             return "https://" + host.split(":")[0].lower()
 
         def _body(self, limit=MAX_BODY):
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > limit:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise BadRequest("bad Content-Length") from None
+            if n < 0 or n > limit:
                 raise BadRequest("body too large")
             try:
                 return json.loads(self.rfile.read(n) or b"null")
@@ -473,7 +521,7 @@ def make_handler(db_path, jobs):
             conn = db.connect(db_path, init=False)
             try:
                 if method == "GET" and url.path == "/api/health":
-                    return self._json(200, health(conn, build))
+                    return self._json(200, dict(health(conn, build), you=self._who()[1] or None, users_locked=bool(config.ALLOWED_USERS)))
                 if method == "GET" and url.path == "/api/strength/sessions":
                     src = q.get("source")
                     if src and not SOURCE_RE.match(src):
@@ -631,7 +679,12 @@ def make_handler(db_path, jobs):
                 body = body.replace(b'<meta name="build" content="dev">', stamp)
             self.send_response(200)
             self.send_header("Content-Type", mimetypes.guess_type(f.name)[0] or "application/octet-stream")
-            self.send_header("Cache-Control", "no-cache")
+            # vendor/ paths carry their version, so they never change: let the phone keep them
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable" if rel.startswith("vendor/") else "no-cache")
+            # HTML gets its inline script's hash; other files (a service worker runs under its own
+            # response's policy) get the same rules without one
+            self.send_header("Content-Security-Policy", page_csp(body if f.suffix == ".html" else b""))
+            self._csp_sent = True
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -655,8 +708,12 @@ def make_handler(db_path, jobs):
             return urllib.parse.urlparse(origin).netloc.lower() not in mine
 
         def _handle(self, method):
+            self._csp_sent = False
             if not self._host_ok():
                 return self._json(421, {"error": "unknown host"})
+            ok, login = self._who()
+            if not ok:
+                return self._json(403, {"error": "not allowed: " + (login or "no Tailscale user") + ". Only the logins in TL_ALLOWED_USERS may use this app."})
             if self._cross_site(method):
                 return self._json(403, {"error": "cross-site request refused"})
             try:

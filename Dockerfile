@@ -16,12 +16,20 @@ RUN groupadd -g "$GID" forge 2>/dev/null || true \
 FROM base AS buildinfo
 COPY forge/buildinfo.py /buildinfo.py
 COPY .git /repo/.git
-RUN python3 /buildinfo.py /repo /build.json
+# no network: build steps don't run on the container's locked-down network
+RUN --network=none python3 /buildinfo.py /repo /build.json
+
+# Throwaway stage: fetch the camera page's pose tracker, pinned and checksum-verified, so forge
+# serves it instead of a CDN (see forge/vendor.py). Cached until vendor.py changes.
+FROM base AS vendor
+COPY forge/vendor.py /vendor.py
+RUN python3 /vendor.py /vendor
 
 FROM base
 WORKDIR /srv
 COPY forge ./forge
 COPY app ./app
+COPY --from=vendor /vendor ./app/vendor
 COPY --from=buildinfo /build.json ./build.json
 
 # Standard library only: nothing to pip install.

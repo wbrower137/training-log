@@ -4,5 +4,6 @@ data/
 __pycache__/
 *.pyc
 node_modules
+app/vendor/
 hr_probe_report.txt
 hr_samples.csv

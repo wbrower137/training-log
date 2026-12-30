@@ -153,8 +153,10 @@ Create two checks and put their ping URLs in `.env`, then run `docker compose up
 ## Updating
 
 ```sh
-cd ~/training-log && git pull && docker compose up -d --build
+~/training-log/tools/deploy.sh
 ```
+
+It pulls, rebuilds and restarts, and asks before deploying any change to how the container runs (see Security notes).
 
 ## When the Peloton login stops working
 
@@ -196,8 +198,28 @@ Forge pulls sleep, readiness, activity, workouts, SpO2 and stress every hour, ke
 
 ## Security notes
 
-- The server answers only to its `*.ts.net` name and loopback (`TL_ALLOWED_HOSTS` adds more, comma-separated, e.g. a monitor that calls it by another name; such a monitor otherwise gets HTTP 421).
-- Writes (POST, PUT, DELETE) carrying a browser `Origin` from another site are refused, so a web page you happen to visit can't act on forge through your browser.
-- Responses carry `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; the container runs as your user with no Linux capabilities.
-- Every credential (Peloton token, Withings and Oura sign-ins, the deploy key) lives in `data/`, which git ignores; `.env` holds the app IDs and secrets and is ignored too. Rebuild with `docker compose build --pull` now and then to pick up base-image security updates.
+### Lock it down (do these once)
 
+1. **Only you.** Add your Tailscale login to `~/training-log/.env` and rebuild:
+   ```
+   echo 'TL_ALLOWED_USERS=you@example.com' >> ~/training-log/.env
+   ```
+   Do this before deploying the security changes. Tailscale Serve tells the app who is asking (`Tailscale-User-Login`, which it strips from anything a client sends), so any other tailnet user, a device shared with you, or a tagged server is refused with 403. A request with no Serve headers is allowed only from forge itself (the Docker network's gateway or loopback), so a LAN device routing straight to the container is refused too. More › Status shows who the app thinks you are.
+2. **Keep the container off your network.** The app only needs the internet. This stops anyone who got code running inside it from reaching your LAN, the tailnet, or forge's other services:
+   ```
+   sudo ~/training-log/tools/egress.sh install
+   ~/training-log/tools/egress.sh test
+   ```
+   `test` should show DNS working, the APIs reachable, and the router, forge and Tailscale blocked. The rules live in an nftables table of their own (`sudo nft list table inet tl_egress`): a drop there is final whatever Docker, ufw or Tailscale add, and they apply at boot before Docker starts. The container uses public DNS (1.1.1.1, 9.9.9.9, set in compose.yaml) because the router's DNS is on the blocked LAN. The boot copy lives in `/usr/local/sbin` as root's, so a later change to the repo can't change what runs as root; after reading a change to `tools/egress.sh`, run `install` again. Needs the `nft` command (`sudo apt install nftables` if it's missing).
+3. **Deploy with the guard.** Use `~/training-log/tools/deploy.sh` instead of `git pull && docker compose up -d --build`. It deploys straight away only changes to files that run inside the locked-down container (`app/`, `forge/*.py`) or never run (tests, docs); anything else, such as `compose.yaml`, any compose override file, the `Dockerfile`, `tools/`, the build-time scripts or a new file, it shows you and asks first, because those decide what the container may touch on forge. For the iPhone shortcut, make the `authorized_keys` command `/home/wb/training-log/tools/deploy.sh --auto`: it refuses those changes and tells you to deploy them on forge.
+4. **Never run git inside `data/` on forge.** The container can write there, including the export clone's `.git/config`, and a git setting such as `core.fsmonitor` runs a program the next time git looks at the folder. If you ever need to, use `git -c core.fsmonitor= -c core.hooksPath=/dev/null …`. The checkup below reports any such setting.
+5. **Run the checkup** and read it (or paste it into a chat): `bash ~/training-log/tools/hostcheck.sh > ~/hostcheck.txt 2>&1`. It changes nothing and prints settings, never keys.
+
+### What's already in place
+
+- The server answers only to its `*.ts.net` name and loopback (`TL_ALLOWED_HOSTS` adds more, comma-separated).
+- Writes (POST, PUT, DELETE) carrying a browser `Origin` from another site are refused.
+- Pages carry a Content-Security-Policy: they may run only forge's own scripts (the one inline script per page is allowed by its hash) and connect only to forge, so even injected code couldn't load more code or reach your LAN or tailnet from the browser. Responses also carry `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy` and `Cross-Origin-Opener-Policy: same-origin`, and a `Permissions-Policy` that allows only the camera.
+- The camera page's pose tracker is served by forge: the image build fetches `@mediapipe/tasks-vision` 1.5.0 from npm and checks it against npm's published SHA-512 (`forge/vendor.py`), and the models from Google's versioned URLs. No code from another site runs on forge's address.
+- The container runs as your user with no Linux capabilities and no privilege escalation, publishes its port on loopback only, and sits on its own network (`172.30.95.0/24`, bridge `br-tl`, no IPv6) for the egress rules. The build step that reads git history runs with no network.
+- Every credential (Peloton token, Withings and Oura sign-ins, the deploy key) lives in `data/`, mode 600, which git ignores; `.env` holds the app IDs and secrets (keep it `chmod 600`). Rebuild with `docker compose build --pull` now and then to pick up base-image security updates.

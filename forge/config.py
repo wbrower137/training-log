@@ -16,6 +16,15 @@ TZ = os.environ.get("TL_TZ", "America/Chicago")
 BIND = os.environ.get("TL_BIND", "0.0.0.0")
 PORT = int(os.environ.get("TL_PORT", "8095"))
 # Host names the server answers to, besides any *.ts.net name and loopback (blocks DNS-rebinding requests).
+# Tailscale logins allowed to use the app (comma-separated, e.g. you@example.com). Tailscale Serve
+# adds the requester's login as Tailscale-User-Login and strips any the client sent, so with this set
+# a stolen or shared tailnet device signed in as someone else, or any tagged device, is refused.
+# Requests with no Serve headers at all can only come from forge itself (the port is loopback only).
+ALLOWED_USERS = {u.strip().lower() for u in os.environ.get("TL_ALLOWED_USERS", "").split(",") if u.strip()}
+# Where a request with no Serve headers may come from: forge itself. In Docker, forge's connections
+# (docker-proxy and Tailscale Serve) arrive from the "tl" network's gateway; loopback covers running
+# the app outside Docker. Anything else (a LAN device routing straight to the container) is refused.
+LOCAL_PEERS = {p.strip() for p in os.environ.get("TL_LOCAL_PEERS", "127.0.0.1,::1,172.30.95.1").split(",") if p.strip()}
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("TL_ALLOWED_HOSTS", "").split(",") if h.strip()}
 
 SYNC_MINUTES = int(os.environ.get("TL_SYNC_MINUTES", "30"))  # Peloton poll interval

@@ -83,7 +83,7 @@ select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px 
       <label class="row"><input type="checkbox" id="speak" checked> Say the count</label>
     </div>
     <div class="row" style="flex-wrap:nowrap"><button type="button" class="go" id="startCam" style="flex:1">Start camera</button><button type="button" id="stopCam" hidden style="min-height:54px">Camera off</button></div>
-    <p class="note">Where the phone goes depends on the lift: Placement mode shows it and checks it. Video stays on the phone: the tracker runs in this page and only the joint positions are kept.</p>
+    <p class="note">Where the phone goes depends on the lift: Placement mode shows it and checks it. Video stays on the phone: the tracker runs in this page, served by forge, and only the joint positions are kept.</p>
     <p class="note err" id="err" hidden></p>
   </section>
 
@@ -138,15 +138,11 @@ select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px 
 <script src="camreps.js"></script>
 <script>
 'use strict';
-// Where the tracker comes from. Pinned versions; the phone downloads them once and the
-// browser caches them. Only the tracker code and model are fetched — nothing is sent.
+// The tracker is served by forge itself (forge/vendor.py puts a checksum-verified copy in the
+// image), so no code from another site runs here; the page's security policy forbids it anyway.
 const MP_VERSION = '1.5.0';
-const MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION;
-const MODELS = {
-  lite: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
-  full: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
-  heavy: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task',
-};
+const MP_BASE = new URL('vendor/mediapipe-' + MP_VERSION, location.href).href;
+const MODELS = Object.fromEntries(['lite', 'full', 'heavy'].map((m) => [m, MP_BASE + '/models/pose_landmarker_' + m + '.task']));
 const AUTO_END_MS = 25000;   // a set ends this long after its last rep
 const PREROLL_MS = 5000;     // trace kept from before the first rep
 const KEEP_SETS = 40;
@@ -348,7 +344,7 @@ async function loadModel() {
     catch { st.landmarker = await make('CPU'); st.delegate = 'CPU'; }
     $('banner').textContent = 'Stand side-on and hold still a moment.';
   } catch (e) {
-    showErr('The tracker didn’t load: ' + (e.message || e) + '. It comes from cdn.jsdelivr.net and storage.googleapis.com; check the phone can reach them.');
+    showErr('The tracker didn’t load: ' + (e.message || e) + '. Forge downloads it when the app is built; if the build log said “couldn’t download”, rebuild once forge has internet.');
     $('banner').hidden = true;
   } finally { st.loading = false; }
 }

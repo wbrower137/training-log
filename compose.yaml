@@ -18,6 +18,12 @@ services:
       - "127.0.0.1:8095:8095"
     volumes:
       - ./data:/data
+    # A network of its own, with a fixed address range, so tools/egress.sh can stop the container
+    # reaching your LAN, the tailnet or forge's other services (it only needs the internet).
+    networks: [tl]
+    # Public resolvers: Docker sends the container's DNS from inside it, and the router's DNS is on
+    # the LAN, which egress.sh blocks.
+    dns: [1.1.1.1, 9.9.9.9]
     environment:
       TL_TZ: ${TL_TZ:-America/Chicago}
       TL_SYNC_MINUTES: ${TL_SYNC_MINUTES:-30}
@@ -34,3 +40,14 @@ services:
       TL_OURA_REDIRECT: ${TL_OURA_REDIRECT:-https://wbrower137.github.io/training-log/oura/callback.html}
       TL_OURA_MINUTES: ${TL_OURA_MINUTES:-60}
       TL_HC_OURA: ${TL_HC_OURA:-}
+      # Your Tailscale login (comma-separate several); anyone else on the tailnet is refused.
+      TL_ALLOWED_USERS: ${TL_ALLOWED_USERS:-}
+
+networks:
+  tl:
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-tl
+    ipam:
+      config:
+        - subnet: 172.30.95.0/24
