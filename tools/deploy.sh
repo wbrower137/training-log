@@ -58,5 +58,10 @@ if [ "${#risky[@]}" -gt 0 ]; then
 fi
 
 git merge -q --ff-only "origin/$BRANCH"
-docker compose up -d --build 2>&1 | tail -5
+# the full build output at the terminal; the shortcut's screen only needs the end
+if [ "$AUTO" = 1 ] || [ ! -t 1 ]; then
+  docker compose up -d --build 2>&1 | tail -15
+else
+  docker compose up -d --build
+fi
 echo "Deployed $(git rev-parse --short HEAD). Close and reopen the app."
