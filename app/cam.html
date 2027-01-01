@@ -548,7 +548,7 @@ function renderSets() {
       rows.map((s) => {
         const m = s.summary || {};
         const when = new Date(s.date);
-        return `<tr><td>${esc(CamReps.EXERCISES[s.ex]?.name || s.ex)}<br><span class="note">${when.toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}, ${when.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}</span></td>` +
+        return `<tr><td>${esc(CamReps.EXERCISES[s.ex]?.name || s.ex)}<br><span class="note">${String(when.getDate()).padStart(2, '0')} ${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][when.getMonth()]} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}</span></td>` +
           `<td>${m.reps ?? 0}</td><td>${m.lastLoss == null ? '–' : m.lastLoss + '%'}</td><td>${s.rir == null ? '–' : s.rir === 5 ? '5+' : s.rir}</td>` +
           `<td>${s.weight ?? '–'}</td><td>${fmt(m.firstSpeed, 0)}</td><td>${fmt(m.lastSpeed, 0)}</td><td>${fmt(m.liftMean)}</td><td>${fmt(m.lowerMean)}</td></tr>`;
       }).join('')

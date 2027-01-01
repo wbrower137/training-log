@@ -54,6 +54,7 @@ from . import config, db, export, hr, metrics, oura, sync_peloton, withings
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("font/woff2", ".woff2")
 
 ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

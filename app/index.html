@@ -28,6 +28,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Source Sans 
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;background:var(--chip);min-height:48px;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent-ink);outline-offset:2px}
+@font-face{font-family:"Iosevka GL";src:url(fonts/iosevka-latin-500-normal.woff2) format("woff2");font-weight:400 700;font-display:swap}
+.ts,.date{font-family:"Iosevka GL",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:0;font-size:.95em}
 .num,.big{font-family:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -461,7 +463,19 @@ const painOpen = {};
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const fmtDate = (s) => { const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'}); };
+// Dates and times, one style everywhere, in the narrow fixed-width face (.ts):
+//   a day on record        30 DEC 2026   dDay
+//   a day this week        FRI 01 JAN    dWk
+//   a moment (24-hour)     01 JAN 15:15  dAt, or 15:15 alone (tHM) when the day is plain
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], WDAY = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const p2 = (n) => String(n).padStart(2, '0');
+const toD = (v) => (v instanceof Date ? v : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00') : new Date(v));
+const dMon = (v) => { const d = toD(v); return p2(d.getDate()) + ' ' + MON[d.getMonth()]; };
+const dDay = (v) => dMon(v) + ' ' + toD(v).getFullYear();
+const dWk = (v) => WDAY[toD(v).getDay()] + ' ' + dMon(v);
+const tHM = (v) => { const d = toD(v); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const dAt = (v) => (v ? dMon(v) + ' ' + tHM(v) : '—');
+const ts = (txt) => el('span', {class: 'ts', text: txt});
 const el = (tag, props, ...kids) => { const e = document.createElement(tag); if (props) for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); } for (const c of kids) if (c != null) e.append(c); return e; };
 const isTime = (d) => d.kind === 'time' || d.kind === 'dbtime';
 const hasW = (d) => d.kind === 'bar' || d.kind === 'db' || d.kind === 'plate' || d.kind === 'dbtime' || d.kind === 'lm';
@@ -706,7 +720,7 @@ function render() {
   if (cur.test) main.append(el('div', {class: 'testbar', role: 'status'}, el('span', {}, el('b', {text: 'Testing mode. '}), 'Saved to forge, but this session doesn’t count: no weight rules, charts, weekly numbers or CSV.'), el('button', {type: 'button', text: 'Turn off', onclick: () => setTesting(false)})));
   if (closeNote) main.append(el('div', {class: 'summary' + (closeNote.ok ? '' : ' warn'), role: 'status', text: closeNote.text}));
   else if (repeatNote && !(cur.sets || []).length) main.append(el('div', {class: 'banner', text: sessName(cur.session) + ' is already closed out today. Anything you log here starts a second session.'}));
-  if (cur.finishedAt) main.append(el('div', {class: 'summary'}, el('div', {text: 'Finished ' + new Date(cur.finishedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + (cur.sets || []).length + ' sets logged. Review or edit below, then close out.'}), el('button', {type: 'button', class: 'closeout', text: 'Close out', onclick: closeOut})));
+  if (cur.finishedAt) main.append(el('div', {class: 'summary'}, el('div', {text: 'Finished ' + tHM(cur.finishedAt) + ' · ' + (cur.sets || []).length + ' sets logged. Review or edit below, then close out.'}), el('button', {type: 'button', class: 'closeout', text: 'Close out', onclick: closeOut})));
   const done = WARM.filter((_, i) => warmHas(i)).length;
   const warm = el('details', {class: 'warm', open: (warmOpen != null ? warmOpen : !(cur.sets || []).length) ? true : false}, el('summary', {text: 'Warm-up + McGill Big 3 · 6 min' + (done ? ' · ' + done + ' of ' + WARM.length + ' done' : '')}));
   warm.addEventListener('toggle', () => { warmOpen = warm.open; });
@@ -758,7 +772,7 @@ function renderCard(orig, base, block, nx, headOnly) {
   const last = lastFor(ex);
   if (last) {
     const txt = last.sets.map((s) => (s.w ? fmtW(s.w) + ' × ' : '') + (s.sec ? s.sec + ' s' : s.reps != null ? s.reps : '')).join(', ');
-    card.append(el('div', {class: 'meta', text: (last.base ? 'Last in Fitbod: ' : 'Last: ') + txt + (last.box ? ' · ' + last.box + '″ box' : '') + ' · ' + fmtDate(last.date)}));
+    card.append(el('div', {class: 'meta'}, (last.base ? 'Last in Fitbod: ' : 'Last: ') + txt + (last.box ? ' · ' + last.box + '″ box' : '') + ' · ', ts(dDay(last.date))));
   }
   const sug = cur.date && suggestion(ex, d, last);
   if (sug) {
@@ -1258,8 +1272,6 @@ async function fetchRemote(key, path) {
   if (view === v) render();
 }
 const fresh = (key, ms) => !!remote[key] && !remote[key].busy && Date.now() - remote[key].at < ms;
-const fmtDay = (s) => { const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}); };
-const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : '—');
 
 function go(v) {
   if (v === 'dash') v = 'trends';
@@ -1350,7 +1362,7 @@ function timeTicks(x0, x1) {
   for (; d.getTime() <= x1; d.setMonth(d.getMonth() + every)) out.push(d.getTime());
   return out;
 }
-const tickLabel = (t) => { const d = new Date(t); return d.getMonth() === 0 ? String(d.getFullYear()) : d.toLocaleDateString(undefined, {month: 'short'}); };
+const tickLabel = (t) => { const d = new Date(t); return d.getMonth() === 0 ? String(d.getFullYear()) : MON[d.getMonth()]; };
 
 function lineChart(ex, s, x0, x1, readout) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -1383,7 +1395,7 @@ function lineChart(ex, s, x0, x1, readout) {
     const p = pts[best], cx = X(ts[best]);
     cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
     ring.setAttribute('cx', cx); ring.setAttribute('cy', Y(p.v)); ring.setAttribute('visibility', 'visible');
-    readout.textContent = fmtDay(p.d) + ' · ' + p.lab + (s.kind === 'e1rm' ? ' → ' + p.v + ' lb e1RM' : '') + (p.src === 'fitbod' ? ' · Fitbod' : ' · logged here');
+    readout.replaceChildren(ts(dDay(p.d)), ' · ' + p.lab + (s.kind === 'e1rm' ? ' → ' + p.v + ' lb e1RM' : '') + (p.src === 'fitbod' ? ' · Fitbod' : ' · logged here'));
   };
   svg.addEventListener('pointerdown', pick);
   svg.addEventListener('pointermove', pick);
@@ -1396,7 +1408,7 @@ function progressCard(ex, x0, x1) {
   const best = s.pts.reduce((a, b) => (b.v > a.v ? b : a));
   const card = el('article', {class: 'card pcard'});
   card.append(el('div', {class: 'phd'}, el('b', {text: EX[ex].name}), el('span', {class: 'pv'}, String(last.v), el('small', {text: UNIT[s.kind]}))));
-  const readout = el('div', {class: 'readout', 'aria-live': 'polite', text: 'Latest ' + fmtDay(last.d) + ': ' + last.lab + ' · best ' + best.v + ' on ' + fmtDay(best.d)});
+  const readout = el('div', {class: 'readout', 'aria-live': 'polite'}, 'Latest ', ts(dDay(last.d)), ': ' + last.lab + ' · best ' + best.v + ' on ', ts(dDay(best.d)));
   const inRange = s.pts.some((p) => { const t = Date.parse(p.d + 'T12:00:00'); return t >= x0 - 864e5 && t <= x1 + 864e5; });
   card.append(inRange ? el('div', {class: 'chart pchart'}, lineChart(ex, s, x0, x1, readout)) : el('div', {class: 'meta', text: 'Nothing in this range.'}));
   card.append(readout);
@@ -1495,7 +1507,7 @@ function renderToday() {
     hero.append(alts);
   };
   const rideText = (k) => (k === 'Z2' ? weekPlan.rideMin + ' min in zone 2' + (zb ? ', ' + zb[0] + '–' + zb[1] + ' bpm' : ' (set your max heart rate in More › Settings to see the band)') + '. Ride by heart rate, not the class’s power targets.' : weekPlan.rideMin + ' min with hard efforts, such as a Power Zone or interval class.');
-  hero.append(el('div', {class: 'kind', text: fmtDate(today)}));
+  hero.append(el('div', {class: 'kind'}, ts(dWk(today))));
   if (isLift(p)) {
     hero.append(el('h2', {text: 'Lift · ' + sessName(p)}));
     if (liftedToday.length && !openToday) hero.append(el('p', {class: 'done', text: 'Done ✓ ' + liftedToday.map((x) => sessName(x.session)).join(', ') + ' logged'}));
@@ -1529,7 +1541,7 @@ function renderToday() {
   }
 
   // This week against the plan's targets.
-  const bars = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'This week'}), el('span', {class: 'meta', text: fmtDay(wk0).replace(/^\w+, /, '') + ' – ' + fmtDay(addDays(wk0, 6)).replace(/^\w+, /, '')})));
+  const bars = el('article', {class: 'card'}, el('div', {class: 'phd'}, el('b', {text: 'This week'}), el('span', {class: 'meta'}, ts(dMon(wk0) + ' – ' + dMon(addDays(wk0, 6))))));
   const bar = (label, n, of, unit) => {
     const f = of ? Math.min(1, n / of) : 0;
     return el('div', {class: 'wbar'}, el('span', {text: label}), el('div', {class: 'track', role: 'img', 'aria-label': label + ' ' + n + ' of ' + of}, el('div', {class: 'fill' + (of && n >= of ? ' met' : ''), style: 'width:' + Math.round(f * 100) + '%'})), el('b', {text: n + ' / ' + of + (unit ? ' ' + unit : '')}));
@@ -1582,7 +1594,7 @@ const LIFT_NAMES = {squat: 'Back squat', bench: 'Bench press', rdl: 'Romanian de
 const GROUP_NAMES = {legs: 'Legs', hinge: 'Hinge', push: 'Push', pull: 'Pull', arms: 'Arms', calves: 'Calves', core: 'Core', hips: 'Hips', other: 'Other'};
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const r1 = (x) => (x == null ? '—' : Math.abs(x) >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10));
-const wkLabel = (k) => 'Week of ' + new Date(k + 'T12:00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: k.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'});
+const wkLabel = (k) => 'Week of ' + (k.slice(0, 4) === today.slice(0, 4) ? dMon(k) : dDay(k));
 
 // ======== Blood pressure: every reading from the Withings cuff, against the 2025 AHA/ACC categories ========
 // A reading whose two numbers fall in different categories takes the higher one. The guideline
@@ -1627,7 +1639,7 @@ function renderBP(sec) {
     avgTile(rs.filter((x) => x.part === 'evening'), 'Evenings (from 5 pm)'),
     tile(days, 'days', rs.length + ' readings in the last ' + bpRange + ' days')));
   bp.append(chips);
-  if (!rs.length) { bp.append(el('p', {class: 'meta', text: 'No readings in this range. The latest was on ' + fmtDay(all[all.length - 1].day) + '.'})); return; }
+  if (!rs.length) { bp.append(el('p', {class: 'meta', text: 'No readings in this range. The latest was on ' + dDay(all[all.length - 1].day) + '.'})); return; }
   bp.append(bpTimeChart(rs, from));
   bp.append(bpGrid(rs));
   bp.append(el('div', {class: 'bplegend'}, ...BP_CATS.map((c) => el('span', {}, el('i', {style: 'background:' + c.col}), el('b', {text: c.name}), ' ' + c.range))));
@@ -1636,7 +1648,7 @@ function renderBP(sec) {
   t.append(el('tr', {}, ...['When', 'mmHg', 'Pulse', ''].map((h) => el('th', {text: h}))));
   for (const x of [...rs].reverse()) {
     const c = BP_CATS[bpCat(x.s, x.d)];
-    t.append(el('tr', {}, el('td', {text: fmtDay(x.day) + ' ' + x.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}), el('td', {text: x.s + '/' + x.d}),
+    t.append(el('tr', {}, el('td', {}, ts(dAt(x.t))), el('td', {text: x.s + '/' + x.d}),
       el('td', {text: x.hr != null ? String(x.hr) : '—'}), el('td', {}, el('span', {class: 'bpcat'}, el('i', {style: 'background:' + c.col}), c.name))));
   }
   tbl.append(t);
@@ -1662,7 +1674,7 @@ function bpTimeChart(rs, from) {
     mk('text', {x: W - m.r + 3, y: Y(v) + 3.5, 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.6'}, String(v));
   }
   const days = Math.round((t1 - t0) / 864e5), step = days <= 16 ? 2 : days <= 35 ? 7 : days <= 100 ? 14 : 60;
-  for (let i = 0; i <= days; i += step) { const tt = t0 + i * 864e5; mk('text', {x: X(tt), y: H - 6, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.6'}, new Date(tt).toLocaleDateString([], {month: 'short', day: 'numeric'})); }
+  for (let i = 0; i <= days; i += step) { const tt = t0 + i * 864e5; mk('text', {x: X(tt), y: H - 6, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.6'}, dMon(tt)); }
   for (const k of ['s', 'd']) {
     mk('polyline', {points: rs.map((x) => X(x.t.getTime()).toFixed(1) + ',' + Y(x[k]).toFixed(1)).join(' '), fill: 'none', stroke: 'currentColor', 'stroke-opacity': '0.25', 'stroke-width': '1.2'});
     mk('text', {x: m.l + 2, y: Y(k === 's' ? hi - 4 : lo + 10), 'font-size': '10', fill: 'currentColor', 'fill-opacity': '0.7'}, k === 's' ? 'Systolic' : 'Diastolic');
@@ -1680,7 +1692,7 @@ function bpTimeChart(rs, from) {
     for (const x of rs) { const dx = Math.abs(X(x.t.getTime()) - px); if (!best || dx < best.dx) best = {dx, x}; }
     if (!best) return;
     const x = best.x;
-    readout.textContent = fmtDay(x.day) + ' ' + x.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + x.s + '/' + x.d + ' mmHg' + (x.hr != null ? ' · pulse ' + x.hr : '') + ' · ' + BP_CATS[bpCat(x.s, x.d)].name;
+    readout.replaceChildren(ts(dAt(x.t)), ' · ' + x.s + '/' + x.d + ' mmHg' + (x.hr != null ? ' · pulse ' + x.hr : '') + ' · ' + BP_CATS[bpCat(x.s, x.d)].name);
   };
   svg.addEventListener('pointerdown', pick); svg.addEventListener('pointermove', pick);
   wrap.append(readout);
@@ -1860,7 +1872,7 @@ function renderDashPage() {
     tile(est ? String(est.est_ftp) : '—', 'W', 'Estimated FTP' + (est && est.ftp_used ? ' (in use: ' + Math.round(est.ftp_used) + ')' : ''))));
   // FTP check (forge/metrics.py): the estimate is a floor, so only 'low' and a long-standing 'high' warn.
   const chk = est && (est.ftp_check || (est.ftp_stale ? 'high' : null));
-  const fu = est && est.ftp_used ? Math.round(est.ftp_used) : null, since = est && est.ftp_since ? fmtDay(est.ftp_since) : null;
+  const fu = est && est.ftp_used ? Math.round(est.ftp_used) : null, since = est && est.ftp_since ? dDay(est.ftp_since) : null;
   const where = ftp ? ' (More › Settings has it fixed at ' + ftp + ' W, which overrides the bike’s)' : '';
   if (chk === 'low') cy.append(el('div', {class: 'tile soon'}, el('span', {}, el('b', {text: 'FTP looks too low. '}), 'Your best 20 minutes of the last 6 weeks puts it at ' + est.est_ftp + ' W or more, above the ' + fu + ' W in use' + where + '. Power-zone classes will feel easier than their zones say.')));
   else if (chk === 'high') cy.append(el('div', {class: 'tile soon'}, el('span', {}, el('b', {text: 'FTP may be too high. '}), fu + ' W has been in use since ' + since + where + ', and in that time no ride has backed it: the best 20 minutes suggests ' + est.est_ftp + ' W. A 20-minute test would settle it.')));
@@ -2015,7 +2027,7 @@ function renderRidePage() {
   if (!fresh(key, 3600000)) fetchRemote(key, 'peloton/workouts/' + r.id + '/samples');
   const base = ftp || r.ftp;
   main.append(el('article', {class: 'card'},
-    el('div', {class: 'phd'}, el('b', {text: r.title || 'Ride'}), el('span', {class: 'meta', text: fmtDay(r.local_date)})),
+    el('div', {class: 'phd'}, el('b', {text: r.title || 'Ride'}), el('span', {class: 'meta'}, ts(dDay(r.local_date)))),
     kv([['Instructor', r.instructor || '—'], ['Time', Math.round((r.duration_s || 0) / 60) + ' min'],
       ['Power', r.avg_power ? Math.round(r.avg_power) + ' W avg · ' + Math.round(r.max_power || 0) + ' max · ' + Math.round(r.work_kj || 0) + ' kJ' : '—'],
       ['Best 1 / 5 / 20 min', [r.best_60s_w, r.best_300s_w, r.best_1200s_w].map((x) => (x ? Math.round(x) : '—')).join(' / ') + ' W'],
@@ -2081,7 +2093,7 @@ function liftItem(w, src) {
   det.addEventListener('toggle', () => { if (det.open) histOpen.add(id); else histOpen.delete(id); });
   const name = src === 'fitbod' ? 'Strength · Fitbod' : sessName(w.session);
   const extra = [(w.sets || []).length + ' sets', w.startedAt && w.finishedAt ? durTxt(w.startedAt, w.finishedAt) : '', w.closedAt ? 'closed ✓' : ''].filter(Boolean).join(' · ');
-  det.append(el('summary', {}, el('span', {text: fmtDay(w.date) + ' · ' + name}), el('span', {class: 'src', text: extra})));
+  det.append(el('summary', {}, el('span', {}, ts(dDay(w.date)), ' · ' + name), el('span', {class: 'src', text: extra})));
   const ul = el('ul');
   const byEx = new Map();
   for (const s of w.sets || []) { if (!byEx.has(s.ex)) byEx.set(s.ex, []); byEx.get(s.ex).push(s); }
@@ -2092,14 +2104,14 @@ function liftItem(w, src) {
 }
 const minTxt = (s) => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
 function hrItem(r) {
-  return el('div', {class: 'hday ride'}, el('div', {class: 'hsum'}, el('span', {text: fmtDay(r.local_date) + ' · ' + r.activity}), el('span', {class: 'src', text: minTxt(r.duration_s) + ' · Z2 ' + minTxt(r.z2_s)})),
+  return el('div', {class: 'hday ride'}, el('div', {class: 'hsum'}, el('span', {}, ts(dDay(r.local_date)), ' · ' + r.activity), el('span', {class: 'src', text: minTxt(r.duration_s) + ' · Z2 ' + minTxt(r.z2_s)})),
     el('div', {class: 'meta', text: 'Heart rate recording · avg ' + Math.round(r.avg_hr || 0) + ', peak ' + (r.peak_hr || '—') + ' bpm' + (r.in_ride_s ? ' · ' + minTxt(r.in_ride_s) + ' during a ride, not counted' : '')}));
 }
 function rideItem(r) {
   const mins = r.duration_s ? Math.round(r.duration_s / 60) + ' min' : '';
   const watts = r.avg_power ? Math.round(r.avg_power) + ' W avg' : '';
   const open = r.n_samples > 0;
-  return el(open ? 'button' : 'div', open ? {type: 'button', class: 'hday ride tap', onclick: () => openRide(r), 'aria-label': 'Open ride ' + (r.title || '')} : {class: 'hday ride'}, el('div', {class: 'hsum'}, el('span', {text: fmtDay(r.local_date) + ' · ' + (r.discipline === 'cycling' || !r.discipline ? 'Ride' : r.discipline[0].toUpperCase() + r.discipline.slice(1))}), el('span', {class: 'src', text: [mins, watts].filter(Boolean).join(' · ')})),
+  return el(open ? 'button' : 'div', open ? {type: 'button', class: 'hday ride tap', onclick: () => openRide(r), 'aria-label': 'Open ride ' + (r.title || '')} : {class: 'hday ride'}, el('div', {class: 'hsum'}, el('span', {}, ts(dDay(r.local_date)), ' · ' + (r.discipline === 'cycling' || !r.discipline ? 'Ride' : r.discipline[0].toUpperCase() + r.discipline.slice(1))), el('span', {class: 'src', text: [mins, watts].filter(Boolean).join(' · ')})),
     el('div', {class: 'meta', text: [r.title, r.instructor].filter(Boolean).join(' · ') + (open ? ' ›' : '')}));
 }
 
@@ -2126,7 +2138,7 @@ function renderHistoryPage() {
   const mrows = new Map(((remote.weeks || {}).data || []).map((r) => [r.week, r]));
   for (const [k, items] of weeks) {
     const m = mrows.get(k);
-    const title = k === thisWeek ? 'This week' : k === addDays(thisWeek, -7) ? 'Last week' : 'Week of ' + new Date(k + 'T12:00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+    const title = k === thisWeek ? 'This week' : k === addDays(thisWeek, -7) ? 'Last week' : wkLabel(k);
     let badge = null;
     if (k === thisWeek) badge = el('span', {class: 'badge miss', text: 'In progress'});
     else if (m && (m.full_week || m.minimum_week)) badge = el('span', {class: 'badge good', text: m.full_week ? '✓ Full week' : '✓ Minimum week'});
@@ -2160,9 +2172,9 @@ function renderWithings() {
   }
   const r = w.last, l = w.latest;
   sec.append(kv([
-    ['Last pull', r ? (r.ok ? '✓ ' : '✗ ') + fmtWhen(r.finished_at) : 'not yet', r ? (r.ok ? 'ok-t' : 'bad-t') : ''],
+    ['Last pull', r ? [r.ok ? '✓ ' : '✗ ', ts(dAt(r.finished_at))] : 'not yet', r ? (r.ok ? 'ok-t' : 'bad-t') : ''],
     ['Weigh-ins on forge', String(w.count)],
-    ['Latest', l ? fmtDay(l.local_date) + ' · ' + fmtW(Math.round(l.weight_kg * 2.20462 * 10) / 10) + ' lb' + (l.fat_pct != null ? ' · ' + l.fat_pct + '% fat' : '') : '—']]));
+    ['Latest', l ? [ts(dDay(l.local_date)), ' · ' + fmtW(Math.round(l.weight_kg * 2.20462 * 10) / 10) + ' lb' + (l.fat_pct != null ? ' · ' + l.fat_pct + '% fat' : '')] : '—']]));
   if (r && !r.ok) sec.append(el('div', {class: 'bad-t', text: r.message}));
   sec.append(el('div', {class: 'tools'},
     el('button', {type: 'button', text: 'Pull now', onclick: async (e) => { await runJob(e, 'sync/withings'); delete remote.wstatus; delete remote.weeks; render(); }}),
@@ -2190,9 +2202,9 @@ function renderOura() {
   }
   const r = o.last, l = o.latest;
   sec.append(kv([
-    ['Last pull', r ? (r.ok ? '✓ ' : '✗ ') + fmtWhen(r.finished_at) : 'not yet', r ? (r.ok ? 'ok-t' : 'bad-t') : ''],
+    ['Last pull', r ? [r.ok ? '✓ ' : '✗ ', ts(dAt(r.finished_at))] : 'not yet', r ? (r.ok ? 'ok-t' : 'bad-t') : ''],
     ['Nights on forge', String(o.count)],
-    ['Last night', l ? fmtDay(l.day) + ' · ' + hm(l.sleep_h) + (l.hrv != null ? ' · HRV ' + l.hrv : '') : '—']]));
+    ['Last night', l ? [ts(dDay(l.day)), ' · ' + hm(l.sleep_h) + (l.hrv != null ? ' · HRV ' + l.hrv : '')] : '—']]));
   if (r && r.message && /not available/.test(r.message)) sec.append(el('div', {class: 'meta', text: r.message}));
   if (r && !r.ok) sec.append(el('div', {class: 'bad-t', text: r.message}));
   sec.append(el('div', {class: 'tools'},
@@ -2243,7 +2255,7 @@ async function runJob(e, path) {
 }
 function kv(rows) {
   const dl = el('dl', {class: 'kv'});
-  for (const [k, v, cls] of rows) dl.append(el('dt', {text: k}), el('dd', {class: cls || '', text: v}));
+  for (const [k, v, cls] of rows) dl.append(el('dt', {text: k}), el('dd', {class: cls || ''}, ...[].concat(v)));
   return dl;
 }
 function renderStatusPage() {
@@ -2253,7 +2265,7 @@ function renderStatusPage() {
   const H = remote.health || {}, h = H.data, sb = h && h.build;
 
   const build = el('section', {class: 'gear'}, el('h2', {text: 'Build'}));
-  build.append(kv([['This page', PAGE_BUILD], ['Forge', sb ? sb.commit : H.err ? 'unreachable' : '…'], ['Committed', sb && sb.committed ? fmtWhen(sb.committed) : '—'], ['Built', sb && sb.built ? fmtWhen(sb.built) : '—']]));
+  build.append(kv([['This page', PAGE_BUILD], ['Forge', sb ? sb.commit : H.err ? 'unreachable' : '…'], ['Committed', sb && sb.committed ? ts(dAt(sb.committed)) : '—'], ['Built', sb && sb.built ? ts(dAt(sb.built)) : '—']]));
   if (sb && sb.subject) build.append(el('div', {class: 'meta', text: 'Latest change: ' + sb.subject}));
   if (sb && sb.commit !== 'dev' && PAGE_BUILD !== 'dev') build.append(sb.commit === PAGE_BUILD
     ? el('div', {class: 'ok-t', text: '✓ The phone is running the same build as forge.'})
@@ -2280,7 +2292,7 @@ function renderStatusPage() {
       const mine = workouts.find((w) => w.id === s.id);
       const differs = mine && (mine.sets || []).length !== s.sets.length;
       const state = (s.app_state || {}).closedAt ? 'closed ✓' : s.finished_at ? 'finished' : 'open';
-      tb.append(el('tr', {}, el('td', {text: fmtDay(s.date)}), el('td', {text: s.template}), el('td', {class: 'n' + (differs ? ' bad-t' : ''), text: String(s.sets.length) + (differs ? ' (phone ' + mine.sets.length + ')' : '')}), el('td', {text: fmtWhen(s.updated_at)}), el('td', {class: 'meta', text: state})));
+      tb.append(el('tr', {}, el('td', {}, ts(dDay(s.date))), el('td', {text: s.template}), el('td', {class: 'n' + (differs ? ' bad-t' : ''), text: String(s.sets.length) + (differs ? ' (phone ' + mine.sets.length + ')' : '')}), el('td', {}, ts(dAt(s.updated_at))), el('td', {class: 'meta', text: state})));
     }
     saves.append(tb, el('div', {class: 'meta', text: 'What forge has stored, read back just now. A red count means the phone holds a different number of sets; it keeps sending until they match.'}));
   }
@@ -2288,7 +2300,7 @@ function renderStatusPage() {
   const jobs = el('section', {class: 'gear'}, el('h2', {text: 'Background jobs'}));
   const names = {peloton: 'Peloton sync (every 30 min)', withings: 'Withings pull (hourly)', oura: 'Oura pull (hourly)', export: 'Copy to GitHub', backup: 'Nightly snapshot'};
   const last = (h && h.last) || {};
-  jobs.append(kv(Object.entries(names).map(([k, n]) => { const r = last[k]; return [n, r ? (r.ok ? '✓ ' : '✗ ') + fmtWhen(r.finished_at) : h ? 'not run yet' : '…', r ? (r.ok ? 'ok-t' : 'bad-t') : '']; })));
+  jobs.append(kv(Object.entries(names).map(([k, n]) => { const r = last[k]; return [n, r ? [r.ok ? '✓ ' : '✗ ', ts(dAt(r.finished_at))] : h ? 'not run yet' : '…', r ? (r.ok ? 'ok-t' : 'bad-t') : '']; })));
   for (const [k, n] of Object.entries(names)) { const r = last[k]; if (r && r.message) jobs.append(el('div', {class: 'meta', text: n.replace(/ \(.*\)/, '') + ': ' + r.message})); }
   jobs.append(el('div', {class: 'tools'},
     el('button', {type: 'button', text: 'Sync Peloton now', onclick: (e) => runJob(e, 'sync/peloton')}),
@@ -2299,13 +2311,13 @@ function renderStatusPage() {
   if (h) {
     const c = h.counts || {};
     store.append(kv([['Strength sessions', (c.strength_sessions || 0).toLocaleString()], ['Sets', (c.strength_sets || 0).toLocaleString()], ['Peloton workouts', (c.peloton_workouts || 0).toLocaleString()], ['Ride samples (1 s)', (c.peloton_samples || 0).toLocaleString()]]));
-    if (h.latest_ride) store.append(el('div', {class: 'meta', text: 'Latest Peloton workout: ' + fmtDay(h.latest_ride.local_date) + ' · ' + (h.latest_ride.title || '')}));
+    if (h.latest_ride) store.append(el('div', {class: 'meta'}, 'Latest Peloton workout: ', ts(dDay(h.latest_ride.local_date)), ' · ' + (h.latest_ride.title || '')));
   } else store.append(el('div', {class: 'meta', text: H.err ? 'Couldn’t reach forge.' : 'Loading…'}));
 
   if (!fresh('tests', 15000)) fetchRemote('tests', 'strength/sessions?source=test&limit=20');
   const tr = (remote.tests || {}).data;
   const testBox = tr && tr.length ? el('section', {class: 'gear'}, el('h2', {text: 'Test sessions on forge'}),
-    el('div', {class: 'meta', text: tr.length + ' saved in testing mode and kept out of everything else. Latest: ' + fmtDay(tr[0].date) + ', ' + tr[0].sets.length + ' sets, saved ' + fmtWhen(tr[0].updated_at) + '.'}),
+    el('div', {class: 'meta', text: tr.length + ' saved in testing mode and kept out of everything else. Latest: ' + dDay(tr[0].date) + ', ' + tr[0].sets.length + ' sets, saved ' + dAt(tr[0].updated_at) + '.'}),
     el('div', {class: 'tools'}, el('button', {type: 'button', class: delArm ? 'danger' : '', text: delArm ? 'Tap again to delete ' + tr.length : 'Delete test sessions', onclick: (e) => deleteTests(e, tr)}))) : null;
   main.append(build, conn, saves);
   if (testBox) main.append(testBox);
@@ -2337,7 +2349,7 @@ function renderRulesPage() {
   ]) ol.append(el('li', {}, el('b', {text: t + '. '}), d));
   sec('The rules, checked in order', p('The first that applies wins. Its name is the headline of the note on each exercise: ↑ up a step, ↓ down a step, → same weight, ■ flagged for review.'), ol);
   sec('Effort targets',
-    p('Reps left in the tank. Spine-loaded lifts (back and front squat, the RDLs, good mornings, rows) always stop 2 short. Everything else targets 2 through ' + fmtDay(C.EASE_DATE) + ', then 1–2.'),
+    p('Reps left in the tank. Spine-loaded lifts (back and front squat, the RDLs, good mornings, rows) always stop 2 short. Everything else targets 2 through ' + dDay(C.EASE_DATE) + ', then 1–2.'),
     p('A set counts toward a step when it reaches the top of the range with at least the target left: 2, or 1 for the lifts on 1–2. Leaving more in the tank is fine; going past the target is not.'));
   const tb = el('table', {class: 'stbl'});
   tb.append(el('tr', {}, el('th', {text: 'Lift'}), el('th', {text: 'Reps'}), el('th', {text: 'Left'}), el('th', {text: 'Between steps'})));
@@ -2444,7 +2456,7 @@ document.querySelectorAll('.tabs [data-v]').forEach((b) => b.addEventListener('c
   if (v === 'log') { if (view !== 'log') { view = 'log'; try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {} render(); window.scrollTo({top: 0}); } return; }
   go(v);
 }));
-document.getElementById('today').textContent = fmtDate(today);
+document.getElementById('today').textContent = dWk(today);
 
 // ---- load ----
 async function load() {
