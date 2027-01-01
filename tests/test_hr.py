@@ -114,3 +114,66 @@ class HrApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecoveryTests(unittest.TestCase):
+    """Today's zone 2 from Oura nights (hr.recovery)."""
+    from datetime import date as _date, timedelta as _td
+    today = _date(2027, 1, 10)
+
+    def nights(self, hrvs, readiness=80, last_readiness=None):
+        """hrvs oldest first, ending with last night (today's date)."""
+        n = len(hrvs)
+        out = [{"day": (self.today - self._td(days=n - 1 - i)).isoformat(), "hrv": h, "readiness": readiness} for i, h in enumerate(hrvs)]
+        if last_readiness is not None:
+            out[-1]["readiness"] = last_readiness
+        return out
+
+    def steady(self, n=40):
+        return [62 if i % 2 else 40 for i in range(n)]   # 40/62 ms alternating, a realistic night-to-night spread
+
+    def test_z2_band_matches_gym_log(self):
+        self.assertEqual(hr.z2_band(169), [110, 126])
+        self.assertIsNone(hr.z2_band(None))
+
+    def test_normal(self):
+        r = hr.recovery(self.nights(self.steady()), 169, self.today)
+        self.assertEqual(r["status"], "normal")
+        self.assertEqual(r["z2"], [110, 126])
+        self.assertTrue(r["fresh"])
+        self.assertEqual(r["reasons"], [])
+
+    def test_low_readiness_alone_lowers_the_ceiling(self):
+        r = hr.recovery(self.nights(self.steady(), last_readiness=65), 169, self.today)
+        self.assertEqual(r["status"], "low")
+        self.assertEqual(r["z2"], [110, 121])
+        self.assertIn("Oura readiness 65", r["reasons"])
+
+    def test_week_of_low_hrv_and_a_bad_night_is_very_low(self):
+        h = self.steady(40)[:-7] + [40, 39, 41, 38, 40, 39, 30]
+        r = hr.recovery(self.nights(h), 169, self.today)
+        self.assertEqual(r["status"], "very_low")
+        self.assertEqual(r["z2"], [105, 118])
+        self.assertEqual(len(r["reasons"]), 2)
+
+    def test_one_bad_night_alone_is_low(self):
+        h = self.steady(40)[:-1] + [28]
+        r = hr.recovery(self.nights(h), 169, self.today)
+        self.assertEqual(r["status"], "low")
+
+    def test_waiting_for_last_night(self):
+        ns = self.nights(self.steady())[:-1]
+        r = hr.recovery(ns, 169, self.today)
+        self.assertEqual(r["status"], "waiting")
+        self.assertEqual(r["z2"], [110, 126])
+        self.assertFalse(r["fresh"])
+
+    def test_too_little_history(self):
+        r = hr.recovery(self.nights(self.steady(10)), 169, self.today)
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["z2"], [110, 126])
+
+    def test_no_max_hr(self):
+        r = hr.recovery(self.nights(self.steady(), last_readiness=55), None, self.today)
+        self.assertIsNone(r["z2"])
+        self.assertEqual(r["status"], "low")

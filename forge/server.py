@@ -16,6 +16,7 @@ API (JSON):
   PUT  /api/hr/sessions/ID              store or replace a recording (see forge/hr.py for the shape)
   DELETE /api/hr/sessions/ID
   GET  /api/hr/activities               activity names, most recently used first
+  GET  /api/hr/today                    today's zone 2, adjusted by Oura recovery (forge/hr.py recovery); pulls Oura if last night is missing
   GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
   GET  /api/settings/{key}              gym | templates | bands | ftp | maxhr | weekplan
   PUT  /api/settings/{key}
@@ -44,7 +45,7 @@ import threading
 import time
 import traceback
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -557,6 +558,19 @@ def make_handler(db_path, jobs):
                     return self._json(200, hr.sessions(conn, since, int(lim) if lim and lim.isdigit() else None))
                 if method == "GET" and url.path == "/api/hr/activities":
                     return self._json(200, hr.activities(conn))
+                if method == "GET" and url.path == "/api/hr/today":
+                    today = date.today()
+                    rec = hr.recovery(oura.nights(conn, (today - timedelta(days=70)).isoformat()), hr.setting_max_hr(conn), today)
+                    # First thing in the morning Oura may not have posted last night yet: pull now
+                    # rather than wait for the hourly job, at most once every 5 minutes.
+                    rec["refreshing"] = False
+                    if not rec["fresh"] and oura.configured() and oura.connected():
+                        last = db.last_run(conn, "oura")
+                        age = time.time() - datetime.fromisoformat(last["finished_at"].replace("Z", "+00:00")).timestamp() if last else 1e9
+                        if age > 300:
+                            threading.Thread(target=jobs.run_oura, daemon=True).start()
+                            rec["refreshing"] = True
+                    return self._json(200, rec)
                 m = re.match(r"^/api/hr/sessions/([^/]+)$", url.path)
                 if m and method == "GET":
                     d = hr.one(conn, m.group(1))

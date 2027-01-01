@@ -58,6 +58,26 @@ Recordings from the Cardio iPhone app (`ios/`): yard work, walks, anything off t
 
 Zone 2 by heart rate and zone 2 by power measure different things; `z2_min` adds them because both stand for easy aerobic time, and `hr_z2_min` keeps the heart rate share visible.
 
+### Today's zone 2 (`GET /api/hr/today`, `forge/hr.py` `recovery`)
+
+Standard zone 2 is Peloton's 65–75% of max heart rate (110–126 bpm at a max of 169). Each morning it is adjusted by recovery from Oura:
+
+| Input | How it is judged | Source |
+|---|---|---|
+| Overnight HRV (Oura's average RMSSD, as ln RMSSD) | 7-day average against a rolling 60-day normal range, mean ± 0.5 × coefficient of variation; at least 14 nights in 60 days and 3 in the last 7 | AIS HRV best-practice guide; Plews et al.; Vesterinen et al. 2016 |
+| Last night alone | Below the 60-day mean − 1 SD counts as an acute drop | After Kiviniemi et al. 2007 (they used a 10-day mean − SD) |
+| Oura readiness | Under 70 ("fair") adds weight; under 60 more | Oura's own bands |
+
+| Status | When | Zone 2 today |
+|---|---|---|
+| normal | none of the above | unchanged |
+| low | any one: 7-day HRV below range, an acute drop, readiness under 70 | ceiling 5 bpm lower |
+| very low | 7-day HRV below range together with an acute drop or readiness under 60; or an acute drop with readiness under 60 | floor 5 and ceiling 8 bpm lower |
+| waiting | Oura hasn't posted last night yet | unchanged; forge pulls Oura at once (at most every 5 minutes) |
+| unknown | too little history, or no max heart rate set | unchanged |
+
+The studies behind this change the kind of session (easy instead of hard) on poor days; none moves the bpm of zone 2. The lower ceiling is this app's own rule for keeping easy days easy, and the 5 and 8 bpm shifts are choices, not findings.
+
 ## Body (Withings)
 
 Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/measures.csv` (one row per value, Withings meastype codes, SI units).

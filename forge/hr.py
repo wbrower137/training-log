@@ -10,8 +10,9 @@ before that was set falls back to the value the app had. Time inside a Peloton r
 out of the zones, so a ride recorded both ways isn't counted twice.
 """
 import json
+import math
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from . import db
 
@@ -175,3 +176,80 @@ def one(conn, rid):
 def activities(conn):
     """Activity names, most recently used first, for the app's picker."""
     return [r[0] for r in conn.execute("SELECT activity FROM hr_sessions GROUP BY activity ORDER BY MAX(started_at) DESC LIMIT 30")]
+
+
+# ---------- today's zone 2, adjusted for recovery ----------
+#
+# The rule, and where each part comes from (docs/metrics.md has the full note):
+#   * HRV is Oura's overnight average RMSSD, analysed as ln(RMSSD), compared as a 7-day average
+#     against a rolling 60-day normal range of mean ± 0.5 × CV (AIS HRV best-practice guide;
+#     Plews; Vesterinen 2016).
+#   * A single night below the 60-day mean − 1 SD counts as an acute drop (after Kiviniemi 2007,
+#     who used a 10-day mean − SD).
+#   * Oura readiness below 70 ("fair") or 60 adds weight.
+#   * The studies change what kind of session is done (easy instead of hard), not the bpm of
+#     zone 2. Lowering the zone 2 ceiling by a few beats on poor days is this app's own rule,
+#     chosen to keep easy days easy; the shifts below are not from the literature.
+SHIFTS = {"normal": (0, 0), "low": (0, -5), "very_low": (-5, -8)}
+ADVICE = {
+    "normal": "Recovery looks normal. Zone 2 as usual; harder work is fine if planned.",
+    "low": "Recovery is below your normal. Keep today easy: zone 2 with a lower ceiling, nothing harder.",
+    "very_low": "Recovery is well below your normal. An easy session or rest; keep to the low end of zone 2.",
+    "unknown": "Not enough Oura history yet (needs 14 nights in the last 60 days). Using your standard zone 2.",
+    "waiting": "Oura hasn't posted last night yet. Using your standard zone 2 until it does.",
+}
+MIN_BASE_NIGHTS = 14
+
+
+def z2_band(max_hr):
+    """Peloton's zone 2, 65–75% of max, as whole bpm (the same as the gym log's z2Band)."""
+    return [math.ceil(max_hr * 0.65), math.ceil(max_hr * 0.75) - 1] if max_hr else None
+
+
+def recovery(nights, max_hr, today):
+    """Today's zone 2 from Oura nights (oura.nights rows, any order). today is a date.
+    Returns a dict the Cardio app and the gym log show as is."""
+    t = today.isoformat()
+    rows = sorted((n for n in nights if n.get("hrv") and n["hrv"] > 0 and n["day"] <= t), key=lambda n: n["day"])
+    base = z2_band(max_hr)
+    out = {"max_hr": max_hr, "z2_base": base, "z2": base, "status": "unknown", "reasons": [], "fresh": False,
+           "night": None, "hrv_last": None, "hrv_7d": None, "hrv_normal": None, "readiness": None}
+    if rows:
+        last = rows[-1]
+        out.update(night=last["day"], hrv_last=last["hrv"], readiness=last.get("readiness"), fresh=last["day"] == t)
+    d60 = (today - timedelta(days=60)).isoformat()
+    d7 = (today - timedelta(days=7)).isoformat()
+    ln60 = [math.log(n["hrv"]) for n in rows if n["day"] > d60]
+    ln7 = [math.log(n["hrv"]) for n in rows if n["day"] > d7]
+    if len(ln60) < MIN_BASE_NIGHTS or len(ln7) < 3:
+        out["advice"] = ADVICE["unknown"]
+        return out
+    mean = sum(ln60) / len(ln60)
+    sd = (sum((x - mean) ** 2 for x in ln60) / (len(ln60) - 1)) ** 0.5
+    swc = 0.5 * sd / mean                   # half the coefficient of variation, as a fraction
+    lo, hi = mean * (1 - swc), mean * (1 + swc)
+    avg7 = sum(ln7) / len(ln7)
+    out.update(hrv_7d=round(math.exp(avg7), 1), hrv_normal=[round(math.exp(lo), 1), round(math.exp(hi), 1)])
+    if not out["fresh"]:
+        out.update(status="waiting", advice=ADVICE["waiting"])
+        return out
+    low7 = avg7 < lo
+    acute = math.log(rows[-1]["hrv"]) < mean - sd
+    r = out["readiness"]
+    reasons = []
+    if low7:
+        reasons.append(f"7-day HRV {math.exp(avg7):.0f} ms is below your normal range ({math.exp(lo):.0f}–{math.exp(hi):.0f} ms)")
+    if acute:
+        reasons.append(f"last night's HRV {rows[-1]['hrv']:.0f} ms is well below your 60-day average ({math.exp(mean):.0f} ms)")
+    if r is not None and r < 70:
+        reasons.append(f"Oura readiness {r}")
+    if (low7 and (acute or (r is not None and r < 60))) or (acute and r is not None and r < 60):
+        status = "very_low"
+    elif low7 or acute or (r is not None and r < 70):
+        status = "low"
+    else:
+        status = "normal"
+    a, b = SHIFTS[status]
+    out.update(status=status, reasons=reasons, advice=ADVICE[status],
+               z2=[base[0] + a, base[1] + b] if base else None)
+    return out
