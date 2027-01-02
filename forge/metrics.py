@@ -6,6 +6,7 @@ Weeks run Monday to Sunday in TL_TZ. Every number here is recomputed from the st
 on each export; nothing is carried over from a previous run.
 """
 import json
+import math
 import re
 import sys
 from datetime import date, timedelta
@@ -129,8 +130,10 @@ def ride_hr(samples, max_hr, duration_s):
         return out
     hgrid = per_second({t: h for t, h in hrs})
     if max_hr:
-        out["hr_z2_s"] = sum(1 for h in hgrid if HR_Z2[0] * max_hr <= h < HR_Z2[1] * max_hr)
-        out["hr_hard_s"] = sum(1 for h in hgrid if h >= HR_HARD * max_hr)
+        # Zone edges are whole bpm, fraction x max rounded down, as Peloton shows them.
+        z2_lo, z2_hi, hard = (math.floor(f * max_hr + 1e-9) for f in (HR_Z2[0], HR_Z2[1], HR_HARD))
+        out["hr_z2_s"] = sum(1 for h in hgrid if z2_lo <= h < z2_hi)
+        out["hr_hard_s"] = sum(1 for h in hgrid if h >= hard)
     pgrid = per_second({t: p for t, p, _ in samples if p is not None})
     n = min(len(pgrid), len(hgrid))
     if n < BAND_LAG_S:

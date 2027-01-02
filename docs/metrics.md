@@ -60,7 +60,7 @@ Zone 2 by heart rate and zone 2 by power measure different things; `z2_min` adds
 
 ### Today's zone 2 (`GET /api/hr/today`, `forge/hr.py` `recovery`)
 
-Standard zone 2 is Peloton's 65–75% of max heart rate (110–126 bpm at a max of 169). Each morning it is adjusted by recovery from Oura:
+Standard zone 2 is Peloton's 65–75% of max heart rate, each edge rounded down as Peloton shows it (109–125 bpm at a max of 169). Each morning it is adjusted by recovery from Oura:
 
 | Input | How it is judged | Source |
 |---|---|---|

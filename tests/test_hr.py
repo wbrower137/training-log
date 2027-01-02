@@ -28,7 +28,12 @@ class HrTests(unittest.TestCase):
 
     def test_zone_edges_follow_peloton(self):
         z = [hr.zone_of(b, 168) for b in (100, 109, 110, 126, 127, 142, 143, 159, 160)]
-        self.assertEqual(z, [1, 1, 2, 3, 3, 3, 4, 4, 5])  # 126 is exactly 75%: zone 3
+        self.assertEqual(z, [1, 2, 2, 3, 3, 4, 4, 5, 5])  # edges are fraction x max rounded down: 109, 126, 142, 159
+
+    def test_zones_match_the_bike_at_169(self):
+        # Peloton shows <=108, 109-125, 126-142, 143-159, >=160 for a max of 169.
+        self.assertEqual(hr.zone_floors(169), [109, 126, 143, 160])
+        self.assertEqual([hr.zone_of(b, 169) for b in (108, 109, 125, 126, 142, 143, 159, 160)], [1, 2, 2, 3, 3, 4, 4, 5])
 
     def test_save_and_zone_seconds(self):
         self.assertEqual(hr.save(self.conn, "a1b2c3d4-0001", rec()), 600)
@@ -133,27 +138,27 @@ class RecoveryTests(unittest.TestCase):
         return [62 if i % 2 else 40 for i in range(n)]   # 40/62 ms alternating, a realistic night-to-night spread
 
     def test_z2_band_matches_gym_log(self):
-        self.assertEqual(hr.z2_band(169), [110, 126])
+        self.assertEqual(hr.z2_band(169), [109, 125])
         self.assertIsNone(hr.z2_band(None))
 
     def test_normal(self):
         r = hr.recovery(self.nights(self.steady()), 169, self.today)
         self.assertEqual(r["status"], "normal")
-        self.assertEqual(r["z2"], [110, 126])
+        self.assertEqual(r["z2"], [109, 125])
         self.assertTrue(r["fresh"])
         self.assertEqual(r["reasons"], [])
 
     def test_low_readiness_alone_lowers_the_ceiling(self):
         r = hr.recovery(self.nights(self.steady(), last_readiness=65), 169, self.today)
         self.assertEqual(r["status"], "low")
-        self.assertEqual(r["z2"], [110, 121])
+        self.assertEqual(r["z2"], [109, 120])
         self.assertIn("Oura readiness 65", r["reasons"])
 
     def test_week_of_low_hrv_and_a_bad_night_is_very_low(self):
         h = self.steady(40)[:-7] + [40, 39, 41, 38, 40, 39, 30]
         r = hr.recovery(self.nights(h), 169, self.today)
         self.assertEqual(r["status"], "very_low")
-        self.assertEqual(r["z2"], [105, 118])
+        self.assertEqual(r["z2"], [104, 117])
         self.assertEqual(len(r["reasons"]), 2)
 
     def test_one_bad_night_alone_is_low(self):
@@ -165,13 +170,13 @@ class RecoveryTests(unittest.TestCase):
         ns = self.nights(self.steady())[:-1]
         r = hr.recovery(ns, 169, self.today)
         self.assertEqual(r["status"], "waiting")
-        self.assertEqual(r["z2"], [110, 126])
+        self.assertEqual(r["z2"], [109, 125])
         self.assertFalse(r["fresh"])
 
     def test_too_little_history(self):
         r = hr.recovery(self.nights(self.steady(10)), 169, self.today)
         self.assertEqual(r["status"], "unknown")
-        self.assertEqual(r["z2"], [110, 126])
+        self.assertEqual(r["z2"], [109, 125])
 
     def test_no_max_hr(self):
         r = hr.recovery(self.nights(self.steady(), last_readiness=55), None, self.today)

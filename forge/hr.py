@@ -5,6 +5,8 @@ about once a second and the beat-to-beat (RR) intervals the strap sent with it.
 
 Zones follow Peloton's five, as a fraction of max heart rate:
   Z1 < 65%, Z2 65-75%, Z3 75-85%, Z4 85-95%, Z5 >= 95%.
+Each zone starts at its fraction of max rounded down, as Peloton shows them: at a max of 169,
+Z1 <= 108, Z2 109-125, Z3 126-142, Z4 143-159, Z5 >= 160.
 Max heart rate comes from the gym log's setting (settings key "maxhr"); a recording made
 before that was set falls back to the value the app had. Time inside a Peloton ride is left
 out of the zones, so a ride recorded both ways isn't counted twice.
@@ -36,12 +38,13 @@ def _iso(s, field):
         raise BadRecording(f"{field} must be an ISO 8601 time") from None
 
 
+def zone_floors(max_hr):
+    """Lowest bpm of zones 2-5: fraction x max, rounded down (Peloton's rule)."""
+    return [math.floor(top * max_hr + 1e-9) for top in ZONE_TOP]
+
+
 def zone_of(bpm, max_hr):
-    f = bpm / max_hr
-    for i, top in enumerate(ZONE_TOP):
-        if f < top:
-            return i + 1
-    return 5
+    return 1 + sum(1 for f in zone_floors(max_hr) if bpm >= f)
 
 
 def save(conn, rid, doc):
@@ -202,8 +205,11 @@ MIN_BASE_NIGHTS = 14
 
 
 def z2_band(max_hr):
-    """Peloton's zone 2, 65–75% of max, as whole bpm (the same as the gym log's z2Band)."""
-    return [math.ceil(max_hr * 0.65), math.ceil(max_hr * 0.75) - 1] if max_hr else None
+    """Peloton's zone 2 as whole bpm, e.g. 109-125 at a max of 169 (the same as the gym log's z2Band)."""
+    if not max_hr:
+        return None
+    f = zone_floors(max_hr)
+    return [f[0], f[1] - 1]
 
 
 def recovery(nights, max_hr, today):
