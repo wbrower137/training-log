@@ -82,3 +82,40 @@ Let *x* = ln(night HRV). Over the last 60 days (at least 14 nights), μ and σ a
 Oura readiness is returned for display but does not decide: it already includes HRV, so counting it too would count the same evidence twice. An acute drop needs two nights because a single night below μ − σ happens by chance about one night in six.
 
 The studies behind this change the kind of session (easy instead of hard) on poor days; none moves the bpm of zone 2. The lower ceiling is this app's own rule for keeping easy days easy, and the 5 and 8 bpm shifts are choices, not findings.
+
+## Body (Withings)
+
+Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/measures.csv` (one row per value, Withings meastype codes, SI units).
+
+| Column | Definition |
+|---|---|
+| `weigh_ins`, `bp_readings` | Weigh-ins and blood pressure readings that week |
+| `weight_lb`, `fat_mass_lb`, `lean_mass_lb`, `muscle_mass_lb`, `water_lb`, `bone_lb` | Mean of the week's readings (Withings types 1, 8, 5, 76, 77, 88), in pounds |
+| `body_fat_pct` | Mean fat ratio (type 6) |
+| `visceral_fat` | Mean visceral fat index (type 170) |
+| `standing_hr` | Mean heart rate measured on the scale (type 11) |
+| `vascular_age` | Mean vascular age, Withings' estimate from pulse wave velocity (type 155) |
+| `eda_score` | Mean electrodermal activity score of the feet (type 196) |
+| `bmr_kcal`, `metabolic_age` | Mean basal metabolic rate and metabolic age (types 226, 227) |
+| `bp_sys`, `bp_dia` | Mean systolic and diastolic blood pressure (types 10, 9). The Trends page's Blood pressure section works from each reading instead (`/api/body/measures`): averages for the range, mornings (before noon) and evenings (from 5 pm), each reading over time, and a systolic-by-diastolic chart, all against the 2025 AHA/ACC categories (normal < 120 and < 80; elevated 120–129 and < 80; stage 1 130–139 or 80–89; stage 2 ≥ 140 or ≥ 90; a reading takes the higher of its two numbers' categories) |
+
+## Sleep (Oura)
+
+Each night is the day's longest `long_sleep` period from Oura (naps and short rests don't count); `oura/nights.csv` in the data repo lists them, and `oura/*.jsonl` holds every document as Oura sent it.
+
+| Column | Definition |
+|---|---|
+| `nights` | Nights with a main sleep that week |
+| `sleep_h`, `deep_h`, `rem_h` | Mean total sleep, deep and REM per night, hours |
+| `sleep_eff` | Mean sleep efficiency (%) |
+| `sleep_score`, `readiness` | Mean of Oura's daily sleep and readiness scores |
+| `sleep_rhr` | Mean of each night's lowest heart rate |
+| `sleep_hrv` | Mean of each night's average HRV (rMSSD, ms) |
+| `breath` | Mean breathing rate (per minute) |
+
+## Weekly status
+
+| Column | Definition |
+|---|---|
+| `minimum_week` | The week plan's lifts and rides were done: strength sessions ≥ lift days planned, rides ≥ ride days planned (settings `weekplan`; the app's default plan until one is saved) |
+| `full_week` | `minimum_week`, and ride time ≥ ride days × planned ride length |
