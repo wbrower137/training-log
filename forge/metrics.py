@@ -231,12 +231,21 @@ def week_plan(conn):
     return {"lifts": lifts, "rides": rides_, "ride_min": rides_ * ride_min}
 
 
-def weekly(conn, through=None):
+def daily(conn, days=14, through=None):
+    """The same figures as weekly(), one row per day for the last `days` days ending `through`
+    (default today), each with "day" (and "week" set to the same date, so the gym log's charts
+    take either). Week-level judgements (estimated FTP, FTP check, week plan, stalled lifts) are
+    left out: they need whole weeks."""
+    return weekly(conn, through=through or date.today().isoformat(), bucket=lambda d: d[:10], days=days)
+
+
+def weekly(conn, through=None, bucket=None, days=None):
+    key = bucket or week_start
     names = json.loads((conn.execute("SELECT value FROM meta WHERE key = 'fitbod_names'").fetchone() or ["{}"])[0])
     weeks = {}
 
     def wk(d):
-        k = week_start(d)
+        k = key(d)
         if k not in weeks:
             weeks[k] = {"week": k, "strength_sessions": 0, "big3_sessions": 0, "hard_sets": 0,
                         **{f"sets_{g}": 0 for g in list(GROUPS) + ["hips", "other"]},
@@ -321,7 +330,7 @@ def weekly(conn, through=None):
     body = {}
     types = sorted({t for t, _ in BODY_COLS.values()})
     for r in conn.execute(f"SELECT type, local_date, value FROM body_measures WHERE type IN ({','.join(map(str, types))})"):
-        body.setdefault(week_start(r["local_date"]), {}).setdefault(r["type"], []).append(r["value"])
+        body.setdefault(key(r["local_date"]), {}).setdefault(r["type"], []).append(r["value"])
     for k, b in body.items():
         row = wk(k)
         row["weigh_ins"] = len(b.get(1, []))
@@ -333,7 +342,7 @@ def weekly(conn, through=None):
     # Oura: one night per day (the main sleep); weekly means.
     by = {}
     for n in oura.nights(conn):
-        by.setdefault(week_start(n["day"]), []).append(n)
+        by.setdefault(key(n["day"]), []).append(n)
     for k, ns in by.items():
         row = wk(k)
         row["nights"] = len(ns)
@@ -342,6 +351,18 @@ def weekly(conn, through=None):
             if v:
                 row[col] = round(sum(v) / len(v), dp)
 
+    if days:
+        end = date.fromisoformat(through)
+        out = []
+        for i in range(days - 1, -1, -1):
+            row = wk((end - timedelta(days=i)).isoformat())
+            pw = per_week.get(row["week"], {})
+            for col, k, dp in (("ride_ef", "ef", 3), ("ride_hr_band", "hr_band", 1), ("ride_drift", "drift", 1)):
+                m = _median(pw.get(k, []))
+                row[col] = None if m is None else round(m, dp)
+            row["day"] = row["week"]
+            out.append(row)
+        return out
     if not weeks:
         return []
     # Fill empty weeks so gaps show up as zeros, not as missing rows.

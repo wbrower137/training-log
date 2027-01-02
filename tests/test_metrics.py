@@ -107,3 +107,22 @@ class MetricsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DailyTests(unittest.TestCase):
+    def test_daily_rows_cover_each_day(self):
+        import tempfile
+        from pathlib import Path
+        from forge import db, metrics
+        conn = db.connect(Path(tempfile.mkdtemp()) / "t.sqlite3")
+        conn.execute("INSERT INTO strength_sessions (id, date, source, warmup, updated_at) VALUES ('s1', '2027-01-05', 'log', '[]', '2027-01-05T18:00:00Z')")
+        conn.execute("INSERT INTO strength_sets (session_id, exercise, set_no, weight_lb, reps, is_warmup) VALUES ('s1', 'squat', 1, 100, 5, 0)")
+        conn.commit()
+        rows = metrics.daily(conn, 14, "2027-01-10")
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(rows[0]["day"], "2026-12-28")
+        self.assertEqual(rows[-1]["day"], "2027-01-10")
+        self.assertEqual(rows[-1]["week"], "2027-01-10")
+        by = {r["day"]: r for r in rows}
+        self.assertEqual(by["2027-01-05"]["strength_sessions"], 1)
+        self.assertEqual(by["2027-01-06"]["strength_sessions"], 0)

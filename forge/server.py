@@ -18,6 +18,7 @@ API (JSON):
   GET  /api/hr/activities               activity names, most recently used first
   GET  /api/hr/today                    today's zone 2, adjusted by Oura recovery (forge/hr.py recovery); pulls Oura if last night is missing
   GET  /api/metrics/weekly              weekly metrics (docs/metrics.md)
+  GET  /api/metrics/daily?days=14       the same figures per day, for the last N days (1-62)
   GET  /api/settings/{key}              gym | templates | bands | ftp | maxhr | weekplan
   PUT  /api/settings/{key}
   GET  /api/peloton/workouts?since=D    Peloton workout summaries
@@ -534,6 +535,11 @@ def make_handler(db_path, jobs):
                     return self._json(200, list_sessions(conn, since, src, int(lim) if lim else None))
                 if method == "GET" and url.path == "/api/metrics/weekly":
                     return self._json(200, metrics.weekly(conn, datetime.now(ZoneInfo(config.TZ)).date().isoformat()))
+                if method == "GET" and url.path == "/api/metrics/daily":
+                    n = q.get("days", "14")
+                    if not n.isdigit() or not 1 <= int(n) <= 62:
+                        raise BadRequest("days must be 1-62")
+                    return self._json(200, metrics.daily(conn, int(n), datetime.now(ZoneInfo(config.TZ)).date().isoformat()))
                 if method == "GET" and url.path == "/api/strength/baseline":
                     return self._json(200, baseline(conn))
                 if method == "GET" and url.path == "/api/strength/history":
