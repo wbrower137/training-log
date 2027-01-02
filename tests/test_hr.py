@@ -30,10 +30,10 @@ class HrTests(unittest.TestCase):
         z = [hr.zone_of(b, 168) for b in (100, 109, 110, 126, 127, 142, 143, 159, 160)]
         self.assertEqual(z, [1, 2, 2, 3, 3, 4, 4, 5, 5])  # edges are fraction x max rounded down: 109, 126, 142, 159
 
-    def test_zones_match_the_bike_at_169(self):
-        # Peloton shows <=108, 109-125, 126-142, 143-159, >=160 for a max of 169.
-        self.assertEqual(hr.zone_floors(169), [109, 126, 143, 160])
-        self.assertEqual([hr.zone_of(b, 169) for b in (108, 109, 125, 126, 142, 143, 159, 160)], [1, 2, 2, 3, 3, 4, 4, 5])
+    def test_zones_round_down_like_the_bike(self):
+        # Peloton shows <=116, 117-134, 135-152, 153-170, >=171 for a max of 180.
+        self.assertEqual(hr.zone_floors(180), [117, 135, 153, 171])
+        self.assertEqual([hr.zone_of(b, 180) for b in (116, 117, 134, 135, 152, 153, 170, 171)], [1, 2, 2, 3, 3, 4, 4, 5])
 
     def test_save_and_zone_seconds(self):
         self.assertEqual(hr.save(self.conn, "a1b2c3d4-0001", rec()), 600)
@@ -137,48 +137,66 @@ class RecoveryTests(unittest.TestCase):
     def steady(self, n=40):
         return [62 if i % 2 else 40 for i in range(n)]   # 40/62 ms alternating, a realistic night-to-night spread
 
-    def test_z2_band_matches_gym_log(self):
-        self.assertEqual(hr.z2_band(169), [109, 125])
+    def test_z2_band_matches_the_bike(self):
+        self.assertEqual(hr.z2_band(180), [117, 134])
         self.assertIsNone(hr.z2_band(None))
 
     def test_normal(self):
-        r = hr.recovery(self.nights(self.steady()), 169, self.today)
+        r = hr.recovery(self.nights(self.steady()), 180, self.today)
         self.assertEqual(r["status"], "normal")
-        self.assertEqual(r["z2"], [109, 125])
+        self.assertEqual(r["z2"], [117, 134])
         self.assertTrue(r["fresh"])
         self.assertEqual(r["reasons"], [])
 
-    def test_low_readiness_alone_lowers_the_ceiling(self):
-        r = hr.recovery(self.nights(self.steady(), last_readiness=65), 169, self.today)
-        self.assertEqual(r["status"], "low")
-        self.assertEqual(r["z2"], [109, 120])
-        self.assertIn("Oura readiness 65", r["reasons"])
+    def test_readiness_is_shown_but_does_not_decide(self):
+        r = hr.recovery(self.nights(self.steady(), last_readiness=45), 180, self.today)
+        self.assertEqual(r["status"], "normal")
+        self.assertEqual(r["readiness"], 45)
 
-    def test_week_of_low_hrv_and_a_bad_night_is_very_low(self):
-        h = self.steady(40)[:-7] + [40, 39, 41, 38, 40, 39, 30]
-        r = hr.recovery(self.nights(h), 169, self.today)
+    def test_one_bad_night_alone_is_not_enough(self):
+        r = hr.recovery(self.nights(self.steady(40)[:-1] + [20]), 180, self.today)
+        self.assertEqual(r["status"], "normal")
+
+    def test_two_bad_nights_in_a_row_are_low(self):
+        r = hr.recovery(self.nights(self.steady(40)[:-2] + [36, 35]), 180, self.today)
+        self.assertEqual(r["status"], "low")
+        self.assertEqual(r["z2"], [117, 129])
+        self.assertIn("last two nights", r["reasons"][0])
+
+    def test_a_low_week_and_two_bad_nights_are_very_low(self):
+        r = hr.recovery(self.nights(self.steady(40)[:-7] + [35, 34, 36, 33, 35, 20, 18]), 180, self.today)
         self.assertEqual(r["status"], "very_low")
-        self.assertEqual(r["z2"], [104, 117])
+        self.assertEqual(r["z2"], [112, 126])
         self.assertEqual(len(r["reasons"]), 2)
 
-    def test_one_bad_night_alone_is_low(self):
-        h = self.steady(40)[:-1] + [28]
-        r = hr.recovery(self.nights(h), 169, self.today)
-        self.assertEqual(r["status"], "low")
+    def test_second_half_of_the_night_is_preferred(self):
+        ns = self.nights(self.steady())
+        ns[-1]["hrv"], ns[-1]["hrv_late"] = 20, 62     # a poor start, a good finish
+        ns[-2]["hrv"], ns[-2]["hrv_late"] = 20, 60
+        r = hr.recovery(ns, 180, self.today)
+        self.assertEqual(r["status"], "normal")
+        self.assertEqual(r["hrv_last"], 62)
+        self.assertEqual(r["hrv_night_avg"], 20)
+
+    def test_late_hrv_from_oura_series(self):
+        from forge import oura
+        items = [None, None] + [20] * 48 + [50, 60, 55, None] + [58] * 46
+        self.assertEqual(oura.late_hrv({"hrv": {"items": items}}), 58)
+        self.assertIsNone(oura.late_hrv({"hrv": {"items": [30] * 10}}))
+        self.assertIsNone(oura.late_hrv({}))
 
     def test_waiting_for_last_night(self):
-        ns = self.nights(self.steady())[:-1]
-        r = hr.recovery(ns, 169, self.today)
+        r = hr.recovery(self.nights(self.steady())[:-1], 180, self.today)
         self.assertEqual(r["status"], "waiting")
-        self.assertEqual(r["z2"], [109, 125])
+        self.assertEqual(r["z2"], [117, 134])
         self.assertFalse(r["fresh"])
 
     def test_too_little_history(self):
-        r = hr.recovery(self.nights(self.steady(10)), 169, self.today)
+        r = hr.recovery(self.nights(self.steady(10)), 180, self.today)
         self.assertEqual(r["status"], "unknown")
-        self.assertEqual(r["z2"], [109, 125])
+        self.assertEqual(r["z2"], [117, 134])
 
     def test_no_max_hr(self):
-        r = hr.recovery(self.nights(self.steady(), last_readiness=55), None, self.today)
+        r = hr.recovery(self.nights(self.steady(40)[:-2] + [36, 35]), None, self.today)
         self.assertIsNone(r["z2"])
         self.assertEqual(r["status"], "low")

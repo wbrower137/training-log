@@ -60,57 +60,25 @@ Zone 2 by heart rate and zone 2 by power measure different things; `z2_min` adds
 
 ### Today's zone 2 (`GET /api/hr/today`, `forge/hr.py` `recovery`)
 
-Standard zone 2 is Peloton's 65–75% of max heart rate, each edge rounded down as Peloton shows it (109–125 bpm at a max of 169). Each morning it is adjusted by recovery from Oura:
+Standard zone 2 is Peloton's 65–75% of max heart rate, each edge rounded down as Peloton shows it (117–134 bpm at a max of 180). Each morning it is adjusted by recovery from Oura.
 
-| Input | How it is judged | Source |
+**Night HRV.** The median of Oura's 5-minute RMSSD values over the second half of the main sleep (`oura.late_hrv`; at least 12 values, else Oura's whole-night `average_hrv`). HRV usually climbs through the night, and an evening drink or a late meal holds the first half down, so the second half is the better picture of the morning. It also shows a night that worsens towards morning, as at the start of an illness, which a whole-night average blurs.
+
+Let *x* = ln(night HRV). Over the last 60 days (at least 14 nights), μ and σ are the mean and sample SD of *x*.
+
+| Test | Condition | Source |
 |---|---|---|
-| Overnight HRV (Oura's average RMSSD, as ln RMSSD) | 7-day average against a rolling 60-day normal range, mean ± 0.5 × coefficient of variation; at least 14 nights in 60 days and 3 in the last 7 | AIS HRV best-practice guide; Plews et al.; Vesterinen et al. 2016 |
-| Last night alone | Below the 60-day mean − 1 SD counts as an acute drop | After Kiviniemi et al. 2007 (they used a 10-day mean − SD) |
-| Oura readiness | Under 70 ("fair") adds weight; under 60 more | Oura's own bands |
+| low week | mean of *x* over the last 7 nights (at least 3) < μ − 0.5σ, i.e. below the normal range μ ± 0.5σ | AIS HRV best-practice guide; Plews et al.; Vesterinen et al. 2016 |
+| acute drop | the last two nights both < μ − σ | After Kiviniemi et al. 2007 (below the 10-day mean − SD, or a two-day decline) |
 
 | Status | When | Zone 2 today |
 |---|---|---|
-| normal | none of the above | unchanged |
-| low | any one: 7-day HRV below range, an acute drop, readiness under 70 | ceiling 5 bpm lower |
-| very low | 7-day HRV below range together with an acute drop or readiness under 60; or an acute drop with readiness under 60 | floor 5 and ceiling 8 bpm lower |
+| normal | neither | unchanged |
+| low | either | ceiling 5 bpm lower |
+| very low | both | floor 5 and ceiling 8 bpm lower |
 | waiting | Oura hasn't posted last night yet | unchanged; forge pulls Oura at once (at most every 5 minutes) |
 | unknown | too little history, or no max heart rate set | unchanged |
 
+Oura readiness is returned for display but does not decide: it already includes HRV, so counting it too would count the same evidence twice. An acute drop needs two nights because a single night below μ − σ happens by chance about one night in six.
+
 The studies behind this change the kind of session (easy instead of hard) on poor days; none moves the bpm of zone 2. The lower ceiling is this app's own rule for keeping easy days easy, and the 5 and 8 bpm shifts are choices, not findings.
-
-## Body (Withings)
-
-Weigh-ins from the Withings scale (`forge/withings.py`), exported raw to `body/measures.csv` (one row per value, Withings meastype codes, SI units).
-
-| Column | Definition |
-|---|---|
-| `weigh_ins`, `bp_readings` | Weigh-ins and blood pressure readings that week |
-| `weight_lb`, `fat_mass_lb`, `lean_mass_lb`, `muscle_mass_lb`, `water_lb`, `bone_lb` | Mean of the week's readings (Withings types 1, 8, 5, 76, 77, 88), in pounds |
-| `body_fat_pct` | Mean fat ratio (type 6) |
-| `visceral_fat` | Mean visceral fat index (type 170) |
-| `standing_hr` | Mean heart rate measured on the scale (type 11) |
-| `vascular_age` | Mean vascular age, Withings' estimate from pulse wave velocity (type 155) |
-| `eda_score` | Mean electrodermal activity score of the feet (type 196) |
-| `bmr_kcal`, `metabolic_age` | Mean basal metabolic rate and metabolic age (types 226, 227) |
-| `bp_sys`, `bp_dia` | Mean systolic and diastolic blood pressure (types 10, 9). The Trends page's Blood pressure section works from each reading instead (`/api/body/measures`): averages for the range, mornings (before noon) and evenings (from 5 pm), each reading over time, and a systolic-by-diastolic chart, all against the 2025 AHA/ACC categories (normal < 120 and < 80; elevated 120–129 and < 80; stage 1 130–139 or 80–89; stage 2 ≥ 140 or ≥ 90; a reading takes the higher of its two numbers' categories) |
-
-## Sleep (Oura)
-
-Each night is the day's longest `long_sleep` period from Oura (naps and short rests don't count); `oura/nights.csv` in the data repo lists them, and `oura/*.jsonl` holds every document as Oura sent it.
-
-| Column | Definition |
-|---|---|
-| `nights` | Nights with a main sleep that week |
-| `sleep_h`, `deep_h`, `rem_h` | Mean total sleep, deep and REM per night, hours |
-| `sleep_eff` | Mean sleep efficiency (%) |
-| `sleep_score`, `readiness` | Mean of Oura's daily sleep and readiness scores |
-| `sleep_rhr` | Mean of each night's lowest heart rate |
-| `sleep_hrv` | Mean of each night's average HRV (rMSSD, ms) |
-| `breath` | Mean breathing rate (per minute) |
-
-## Weekly status
-
-| Column | Definition |
-|---|---|
-| `minimum_week` | The week plan's lifts and rides were done: strength sessions ≥ lift days planned, rides ≥ ride days planned (settings `weekplan`; the app's default plan until one is saved) |
-| `full_week` | `minimum_week`, and ride time ≥ ride days × planned ride length |

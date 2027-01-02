@@ -202,6 +202,18 @@ SELECT day, data FROM oura_docs WHERE kind = 'sleep' AND json_extract(data, '$.t
 """
 
 
+def late_hrv(d):
+    """Median of Oura's 5-minute RMSSD values over the second half of the night (at least 12 of them,
+    an hour's worth), else None. HRV usually climbs through the night, and an evening drink or a late
+    meal holds down the first half; the second half is the better picture of the morning."""
+    items = (d.get("hrv") or {}).get("items") or []
+    v = sorted(x for x in items[len(items) // 2:] if x)
+    if len(v) < 12:
+        return None
+    m = len(v) // 2
+    return v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2
+
+
 def nights(conn, since=None):
     """One row per night (the day's longest main sleep), newest first, with the daily scores."""
     rows = conn.execute(MAIN_SLEEP_SQL.format(where="AND day >= ?" if since else ""), (since,) if since else ()).fetchall()
@@ -220,6 +232,7 @@ def nights(conn, since=None):
                     "rem_h": h("rem_sleep_duration"), "light_h": h("light_sleep_duration"), "awake_h": h("awake_time"),
                     "efficiency": d.get("efficiency"), "latency_min": round(d["latency"] / 60) if d.get("latency") is not None else None,
                     "rhr": d.get("lowest_heart_rate"), "avg_hr": d.get("average_heart_rate"), "hrv": d.get("average_hrv"),
+                    "hrv_late": late_hrv(d),
                     "breath": d.get("average_breath"),
                     "temp_dev": (d.get("readiness") or {}).get("temperature_deviation"),
                     "sleep_score": ss.get(day), "readiness": rs.get(day)})

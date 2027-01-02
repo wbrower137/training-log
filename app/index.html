@@ -1205,7 +1205,7 @@ function renderBands() {
 }
 
 // Peloton's heart rate zones, as a fraction of max HR; each starts at fraction x max rounded down, as
-// Peloton shows them (max 169: Z2 109–125). forge/hr.py and the HR Log app use the same edges.
+// Peloton shows them (max 180: Z2 117–134). forge/hr.py and the HR Log app use the same edges.
 const HR_ZONES = [0.65, 0.75, 0.85, 0.95];
 const hrFloors = (m) => HR_ZONES.map((f) => Math.floor(f * m + 1e-9));
 // The same zones in the [from, to) fraction form zonePanel and zoneOf take, exact at whole bpm.
